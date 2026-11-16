@@ -3451,6 +3451,18 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
                 if (!pending_branch && !computed_branch) return finish(index);
                 break;
             }
+            // (heylisten-intel, from Lichii) A branch of the main program (not a call) still pending
+            // past this EXIT means it ends only one path of the main program: the functions start after
+            // the last of those branches, so this is not yet the main program's end.
+            const auto is_call_target = [&](s64 target) {
+                return std::find(call_targets.begin(), call_targets.end(), static_cast<u32>(target)) !=
+                       call_targets.end();
+            };
+            const bool pending_main_branch = std::any_of(relocations.begin(), relocations.end(),
+                [&](const Relocation& relocation) {
+                    return relocation.target > index && !is_call_target(relocation.target);
+                });
+            if (!main_exited && pending_main_branch) break;
             if (main_exited) {
                 // A library function may end the shader instead of returning (Eden inlines
                 // calls, so this is an ordinary exit at that point).
