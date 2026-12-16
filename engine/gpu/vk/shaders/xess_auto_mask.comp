@@ -1,0 +1,63 @@
+#version 450
+// (heylisten-arc, from Lichii-arc's ocarina_auto_mask.comp) An automatic responsive mask for XeSS. The motion the chain makes
+// covers the camera and the skinned actors only, so anything else that moves on its own (a thrown rock, arrows, fast effects)
+// is reprojected wrongly and its history smears into trails. A pixel whose brightness falls outside the neighbourhood of last
+// frame's at its reprojected position changed more than the motion explains: marked, so XeSS trusts this frame there.
+// The same dispatch writes this frame's colour into the other history image (ping-pong) for the next frame's test.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform texture2D current_color;
+layout(binding = 1) uniform texture2D previous_color;
+layout(binding = 2) uniform texture2D motion;
+layout(binding = 3, r16f) uniform writeonly image2D mask;
+layout(binding = 4, rgba16f) uniform writeonly image2D next_previous;
+layout(binding = 5) uniform sampler point_sampler;
+// x: render width, y: render height, z: bit 0 previous valid, bit 2 perceptual; bits 8..: threshold in 1/1000
+layout(push_constant) uniform Controls { uvec4 c; } controls;
+
+vec3 cur(ivec2 p) { return texelFetch(sampler2D(current_color, point_sampler), p, 0).rgb; }
+vec3 prev(ivec2 p) { return texelFetch(sampler2D(previous_color, point_sampler), p, 0).rgb; }
+float Luma(vec3 c) { return dot(clamp(c, vec3(0.0), vec3(1.0)), vec3(0.299, 0.587, 0.114)); }
+float Perceptual(vec3 c) {
+    float l = dot(max(c, vec3(0.0)), vec3(0.299, 0.587, 0.114));
+    return l / (1.0 + l);
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = ivec2(controls.c.xy);
+    if (any(greaterThanEqual(pixel, size))) return;
+    ivec2 last = size - 1;
+    vec3 here = cur(pixel);
+    imageStore(next_previous, pixel, vec4(here, 1.0));
+    uint control = controls.c.z;
+    float threshold = max(float(control >> 8) / 1000.0, 0.001);
+    float value = 0.0;
+    if ((control & 1u) != 0u) {
+        bool perceptual = (control & 4u) != 0u;
+        float current = perceptual ? Perceptual(here) : Luma(here);
+        float cur_low = current, cur_high = current;
+        if (perceptual)
+            for (int y = -1; y <= 1; ++y)
+                for (int x = -1; x <= 1; ++x) {
+                    if (x == 0 && y == 0) continue;
+                    float l = Perceptual(cur(clamp(pixel + ivec2(x, y), ivec2(0), last)));
+                    cur_low = min(cur_low, l), cur_high = max(cur_high, l);
+                }
+        vec2 history = vec2(pixel) + 0.5 + texelFetch(sampler2D(motion, point_sampler), pixel, 0).rg;
+        ivec2 center = ivec2(floor(history));
+        if (all(greaterThanEqual(center, ivec2(0))) && all(lessThanEqual(center, last))) {
+            float low = 1.0, high = 0.0;
+            for (int y = -1; y <= 1; ++y)
+                for (int x = -1; x <= 1; ++x) {
+                    vec3 c = prev(clamp(center + ivec2(x, y), ivec2(0), last));
+                    float l = perceptual ? Perceptual(c) : Luma(c);
+                    low = min(low, l), high = max(high, l);
+                }
+            float tolerance = perceptual ? threshold + 0.5 * (cur_high - cur_low) : threshold;
+            float outside = max(low - current, current - high);
+            value = smoothstep(tolerance, tolerance * 2.5, outside);
+            if (perceptual) value *= mix(1.0, 0.25, smoothstep(0.8, 0.9, min(current, low)));
+        }
+    }
+    imageStore(mask, pixel, vec4(value));
+}
