@@ -1776,15 +1776,28 @@ void state_record(const Program& p, const NvnState& s, const Targets& at, VkPrim
 /// hookshot_pipeline_states_shipped.done: a list that came after the shaders were prepared (a list shipped later, or a folder
 /// prepared before it had one) was never noted, the prepare being done for that translator and seed, and its pipelines were all
 /// made in play. 0: no list
+/// ((heylisten-arc) the cold list: hookshot_pipeline_states_cold.bin, a state list as big as a whole game's (Longshot's, ~30,000
+/// pipelines). Noted like the shipped one, every pipeline would be built at every start and kept for the session: on a 32 GB PC with
+/// an integrated GPU that was 10 GB more of commit, Windows out of memory and the driver refusing pipelines (-13). Its pipelines are
+/// built once, when the shaders are prepared, into the pipeline cache, and let go: no note, nothing kept. A draw that needs one in
+/// play builds it from the cache (a hit, milliseconds) and notes it, so what play meets is kept from the next start, as before.
+/// RX_VK_COLD_LIST=0: the file is not read)
+bool cold_list_on() {
+    static const bool on = !getenv("RX_VK_COLD_LIST") || atoi(getenv("RX_VK_COLD_LIST")) != 0;
+    return on;
+}
 uint64_t shipped_list_hash() {
     uint64_t h = 0xCBF29CE484222325ull;
-    FILE* f = fopen(state_list_path("hookshot_pipeline_states_shipped.bin").c_str(), "rb");
-    if (!f) return 0;
-    uint8_t buf[65536];
     size_t total = 0;
-    for (size_t got; (got = fread(buf, 1, sizeof buf, f)) > 0; total += got)
-        for (size_t i = 0; i < got; i++) h = (h ^ buf[i]) * 1099511628211ull;
-    fclose(f);
+    for (const char* name : {"hookshot_pipeline_states_shipped.bin", "hookshot_pipeline_states_cold.bin"}) {
+        if (name[25] == 'c' && !cold_list_on()) continue;
+        FILE* f = fopen(state_list_path(name).c_str(), "rb");
+        if (!f) continue;
+        uint8_t buf[65536];
+        for (size_t got; (got = fread(buf, 1, sizeof buf, f)) > 0; total += got)
+            for (size_t i = 0; i < got; i++) h = (h ^ buf[i]) * 1099511628211ull;
+        fclose(f);
+    }
     return total > 12 ? h : 0;
 }
 uint64_t shipped_list_done() {
@@ -1807,15 +1820,24 @@ bool shipped_list_pending() {
 /// when the program cache lacks it, then noted in hookshot_pipelines.bin for precompile_run to build. RX_VK_NO_STATE_LIST=1: off
 /// background (a lazy update, in play): only the programs are made, to the program cache and the memory, on a few workers at idle
 /// priority; no pipeline is noted and the shipped list is not marked as gone through, so that the next start does it before the game
+namespace {
+bool ledger_has(uint64_t id);
+uint64_t ledger_id_pipeline(const Program& p, const NvnState& s, const Targets& at, VkPrimitiveTopology topo);
+void ledger_commit();
+}
 void state_list_prepare(void (*progress)(size_t done, size_t total), bool background = false) {
     if (getenv("RX_VK_NO_STATE_LIST")) return;
     const auto t0 = std::chrono::steady_clock::now();
     std::vector<StateRec> recs = state_list_read(state_list_path("hookshot_pipeline_states_shipped.bin"));
-    const size_t shipped = recs.size();
+    size_t shipped = recs.size();
+    for (const StateRec& r : state_list_read(state_list_path("hookshot_pipeline_states.bin"))) recs.push_back(r);
+    const size_t hot_n = recs.size();   // ((heylisten-arc) those after it are the cold list's: built into the cache, not noted)
+    if (cold_list_on() && !background)
+        for (const StateRec& r : state_list_read(state_list_path("hookshot_pipeline_states_cold.bin"))) recs.push_back(r);
+    shipped += recs.size() - hot_n;
     if (const uint64_t h = shipped && !background ? shipped_list_hash() : 0) {   // (gone through: state_list_pending is false until it changes)
         if (FILE* f = fopen(state_list_path("hookshot_pipeline_states_shipped.done").c_str(), "wb")) fwrite(&h, 8, 1, f), fclose(f);
     }
-    for (const StateRec& r : state_list_read(state_list_path("hookshot_pipeline_states.bin"))) recs.push_back(r);
     if (recs.empty()) return;
     // the programs: each once (by its stages and the types it was translated for)
     struct Want { const StateRec* r; uint64_t key = 0; };
@@ -1912,7 +1934,7 @@ void state_list_prepare(void (*progress)(size_t done, size_t total), bool backgr
     }
     size_t noted_n = 0, no_variant = 0;
     auto s = std::make_unique<NvnState>();
-    for (size_t i = 0; i < recs.size(); i++) {
+    for (size_t i = 0; i < hot_n; i++) {
         const StateRec& r = recs[i];
         const uint64_t key = want[rec_program[i]].key;
         if (!key) continue;
@@ -1934,6 +1956,63 @@ void state_list_prepare(void (*progress)(size_t done, size_t total), bool backgr
         if (!p->layout) ensure_layout(const_cast<Program&>(*p));
         pipeline_note(pipeline_key(*p, *s, at, (VkPrimitiveTopology)r.topo), *p, *s, at, (VkPrimitiveTopology)r.topo);
         noted_n++;
+    }
+    // ((heylisten-arc) the cold list: each pipeline built into the pipeline cache and destroyed at once; none noted or kept. Those
+    // noted above, and those the ledger says the cache has, are left out)
+    if (recs.size() > hot_n) {
+        const auto tc = std::chrono::steady_clock::now();
+        std::atomic<size_t> cnext{hot_n}, cbuilt{0}, chad{0}, cfailed{0}, cnone{0};
+        const auto cold_worker = [&] {
+            ub_thread_off();
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+            auto cs = std::make_unique<NvnState>();
+            for (;;) {
+                if (prepare_stopped()) return;
+                const size_t i = cnext++;
+                if (i >= recs.size()) return;
+                const StateRec& r = recs[i];
+                const uint64_t key = want[rec_program[i]].key;
+                const Program* p = key ? program_find(key, r.variant) : nullptr;
+                if (!p || p->failed) {
+                    cnone++;
+                    continue;
+                }
+                *cs = NvnState{};
+                for (int k = 0; k < 16; k++) cs->vattr[k] = r.vattr[k], cs->vstream[k].stride = r.stride[k], cs->vstream[k].divisor = r.divisor[k];
+                cs->nvattr = (int)r.nvattr;
+                for (int k = 0; k < 8; k++) std::memcpy(&cs->blend[k], &r.blend[k], 8);
+                cs->color.blend_en = r.blend_en, cs->chmask.mask = r.chmask, cs->poly.mode = r.poly_mode;
+                cs->depth_clamp = r.depth_clamp != 0, cs->ms.a2c = (uint8_t)r.a2c;
+                Targets at{};
+                at.n = (int)r.n, at.samples = (VkSampleCountFlagBits)r.samples, at.depth_format = (VkFormat)r.depth_format;
+                at.depth = r.has_depth ? (Texture*)1 : nullptr;
+                for (int k = 0; k < 8; k++) at.color_format[k] = (VkFormat)r.color_format[k];
+                if (!p->layout) ensure_layout(const_cast<Program&>(*p));
+                const VkPrimitiveTopology topo = (VkPrimitiveTopology)r.topo;
+                {
+                    std::lock_guard lk(note_mu);
+                    if (noted.count(pipeline_key(*p, *cs, at, topo))) {
+                        chad++;
+                        continue;
+                    }
+                }
+                if (shader_key_on() && ledger_has(ledger_id_pipeline(*p, *cs, at, topo))) {
+                    chad++;
+                    continue;
+                }
+                if (const VkPipeline pl = build_graphics(*p, *cs, at, topo)) vkDestroyPipeline(dev.device, pl, nullptr), cbuilt++;
+                else cfailed++;
+            }
+        };
+        std::vector<std::thread> cthreads;
+        const unsigned ccpus = std::max(1u, std::thread::hardware_concurrency());
+        for (unsigned k = 0, w = std::clamp(ccpus / 2, 1u, 16u); k < w; k++) cthreads.emplace_back(cold_worker);
+        for (std::thread& t : cthreads) t.join();
+        if (shader_key_on()) ledger_commit();
+        logf("vk: cold list (hookshot_pipeline_states_cold.bin): %zu pipelines, %zu built into the pipeline cache and let go, %zu there "
+             "already or noted, %zu failed, %zu without their program, in %.1f s (RX_VK_COLD_LIST=0: not read)", recs.size() - hot_n,
+             cbuilt.load(), chad.load(), cfailed.load(), cnone.load(),
+             std::chrono::duration<double>(std::chrono::steady_clock::now() - tc).count());
     }
     logf("vk: state list: %zu pipelines (%zu shipped), %zu programs (%zu translated now, %zu with stages not in the seed), %zu variants "
          "by their textures (%zu made), %zu noted, %zu whose program variant was not made, in %.1f s", recs.size(), shipped,
