@@ -24,6 +24,7 @@
 volatile uint32_t hos_frame_seconds_bits = 0;   /* the frame's seconds as a float's bits; 0: the game's own divide */
 volatile int hos_frame_carry_step = 0;          /* 1: at a cap of 60 the game's step is not a whole frame (nn_vi.c; HOS_FRAME_CARRY) */
 volatile uint64_t hos_step_probe = 0;           /* f_80706be0's object (its +0xd58: the game clock in 1/60 s) once the hook ran */
+extern volatile int hos_realtime_fps;            /* the game's own frame rate below 60 (nn_vi.c, nn_os_sync.c); 0: none */
 
 HL_STEP_HOOK(80706be0, "9e4c8d7da24dafcf", 8, 1);   /* the frame's step (vreg 8), and the probe */
 HL_STEP_HOOK(83b6ea90, "1f02e7327f22f9b9", 0, 0);   /* the global step (vreg 0) */
@@ -45,8 +46,18 @@ HL_MOVIE_HOOK(83b7c710, "5d406bbf9b83d30a", 760);
 
 uint32_t hos_movie_frames(uint64_t player) {
     enum { PLACES = 16 };
-    const uint32_t bits = __atomic_load_n(&hos_frame_seconds_bits, __ATOMIC_RELAXED);   /* (nn_vi.c writes it at each present) */
-    if (!bits) return 1;
+    uint32_t bits = __atomic_load_n(&hos_frame_seconds_bits, __ATOMIC_RELAXED);   /* (nn_vi.c writes it at each present) */
+    if (!bits) {
+        /* Below 60 (a base cap of 30: nn_vi.c's real-time step, ratio 2) nothing is published, and the count went on at 1 per
+           update: the cutscene's timeline ran at half speed against the movie's picture and sound, and its narration slid off
+           them. The game's own rate (hos_realtime_fps, 15 to 59) gives the update's seconds then. HOS_MOVIE_REALTIME=0: 1. */
+        static int below = -1;
+        if (below < 0) below = !(getenv("HOS_MOVIE_REALTIME") && !atoi(getenv("HOS_MOVIE_REALTIME")));
+        const int rate = hos_realtime_fps;
+        if (!below || rate < 15 || rate >= 60) return 1;
+        const float s = 1.0f / (float)rate;
+        memcpy(&bits, &s, 4);
+    }
     static SRWLOCK lock = SRWLOCK_INIT;
     static int timed = -1;   /* (these four under the lock) */
     static struct { uint64_t player, used; double part; } carry[PLACES];
