@@ -75,6 +75,40 @@
 #include "vk_work.h"   // (after the others: counts the commands that do GPU work, for full_barrier)
 
 namespace mkwvk {
+/// (arc) Whether the view jumped between the frame before and this one: a camera cut. reproject takes this frame's clip space to
+/// the frame before's (dlss_math::reprojection, row major). Nine points across the screen at two depths are taken through it; a cut
+/// when most of them landed behind the frame before's camera, or their median moved more than the limit in NDC (the screen is 2
+/// wide). RX_VK_TEMPORAL_CUT=<limit> (0.6 by default: a fast turn moves the view ~0.1-0.3 a frame at 30 fps), 0: off, as before
+bool temporal_camera_cut(const float* m) {
+    static const float limit = [] {
+        const char* e = getenv("RX_VK_TEMPORAL_CUT");
+        const float v = e ? (float)atof(e) : 0.6f;
+        logf("vk: upscaler: camera cuts start a new history: %s (RX_VK_TEMPORAL_CUT=%.2f)", v > 0 ? "on" : "off", v);
+        return v;
+    }();
+    if (limit <= 0) return false;
+    float moved[18];
+    int n = 0, behind = 0;
+    for (float z : {0.5f, 0.98f})
+        for (int yi = -1; yi <= 1; yi++)
+            for (int xi = -1; xi <= 1; xi++) {
+                const float v[4] = {0.6f * (float)xi, 0.6f * (float)yi, z, 1.0f};
+                float o[4];
+                for (int r = 0; r < 4; r++) o[r] = m[r * 4] * v[0] + m[r * 4 + 1] * v[1] + m[r * 4 + 2] * v[2] + m[r * 4 + 3] * v[3];
+                if (!(o[3] > 1e-6f) || !std::isfinite(o[0]) || !std::isfinite(o[1])) {
+                    behind++;
+                    continue;
+                }
+                moved[n++] = std::hypot(o[0] / o[3] - v[0], o[1] / o[3] - v[1]);
+            }
+    if (behind > 9) return true;
+    if (!n) return true;
+    std::nth_element(moved, moved + n / 2, moved + n);
+    return moved[n / 2] > limit;
+}
+}  // namespace mkwvk
+
+namespace mkwvk {
 
 namespace ur = upscaler_rows;
 
@@ -212,6 +246,7 @@ struct State {
     std::atomic<uint32_t> out_w{0}, out_h{0};
     std::atomic<uint64_t> last_frame{0};   // (the frame an engine last drew: read on the game's thread too)
     float last_jitter[2]{};   // (its camera's jitter: the frame before's, for the next one)
+    int64_t cuts = 0;         // (arc: the camera cuts that started a new history, temporal_camera_cut)
     float last_vp[16]{};      // (its camera's view-projection: the frame before's)
     std::atomic<uint32_t> jitter_w{0}, jitter_h{0};   // (the scene's size while an engine draws: the host's jitter's scale)
     std::atomic<uint32_t> jitter_phases{8};           // (its sequence's length, for the engine's scale: dlss_jitter_phases)
@@ -1151,7 +1186,7 @@ bool draw_engine(VkCommandBuffer cmd, State& s, int mode, const Camera& cam, uin
     }
     const uint64_t now = texture_frame_no();
     const uint64_t last = s.last_frame;
-    const bool reset = !last || now - last > 2;
+    bool reset = !last || now - last > 2;
     struct {
         float reproject[16];
         float jitter[2];
@@ -1165,7 +1200,16 @@ bool draw_engine(VkCommandBuffer cmd, State& s, int mode, const Camera& cam, uin
     float previous[16];
     std::memcpy(previous, s.last_vp, sizeof previous);
     dlss_math::unjitter(previous, s.last_jitter);
-    const bool motion = !reset && dlss_math::reprojection(cam.current, previous, pc.reproject);
+    bool motion = !reset && dlss_math::reprojection(cam.current, previous, pc.reproject);
+    // (arc) A camera cut (a door, a cutscene's new shot): the frame before's picture is somewhere else, and the network blended
+    // the first frame past the door with the room before it (the Claw, 17/12: a white or black flash at doors). The chain only
+    // started a new history after a gap of frames; now also when the frame's own reprojection says the view jumped
+    // (camera_cut: points across the screen moved more than the limit, or went behind the camera)
+    if (motion && temporal_camera_cut(pc.reproject)) {
+        reset = true, motion = false;
+        s.cuts++;
+        if (s.cuts <= 20) logf("vk: upscaler: a camera cut at frame %llu: a new history (RX_VK_TEMPORAL_CUT)", (unsigned long long)now);
+    }
     pc.jitter[0] = cam.jitter[0], pc.jitter[1] = cam.jitter[1];
     pc.size[0] = (int32_t)rw, pc.size[1] = (int32_t)rh;
     pc.flags = (motion ? 1 : 0) | (show_motion ? 2 : 0) | (fsr_flip ? 8 : 0);
