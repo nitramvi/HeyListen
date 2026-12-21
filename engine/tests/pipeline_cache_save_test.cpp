@@ -122,11 +122,14 @@ thread_local bool pcache_save_between = false;
 // (vk_draw.cpp, S8: the gate for a save in play; here every save goes through, as with RX_VK_PCACHE_PLAY_SAVE=2)
 std::atomic<std::uint64_t> pcache_known_bytes{0};
 std::atomic<std::int64_t> pcache_saved_at_s{-1};
-constexpr std::uint64_t kPlaySaveSpareMB = 4096;
+#include "../gpu/vk/pcache_bound.h"   // (the log line of a put-off save names the spare)
 int pcache_play_save_mode() { return 2; }
 std::uint64_t pcache_available_bytes() { return UINT64_MAX; }
 int pcache_play_save_gate(int, std::uint64_t, std::uint64_t, std::int64_t) { return 0; }
 bool serial_builds_on() { return false; }
+// (vk_draw.cpp, CRASH1: the fetch under the driver-fault guard; no fault here, so the plain fetch)
+std::atomic<bool> pcache_fetch_faulted{false};
+VkResult pcache_get_data(std::size_t* n, void* data) { return vkGetPipelineCacheData(dev.device, pcache, n, data); }
 struct PcacheFetch {
     explicit PcacheFetch(int, bool = true) {}
     bool held() const { return true; }

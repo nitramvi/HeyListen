@@ -55,6 +55,9 @@ NOTED_BY = {
     "the dry pass (a draw's target)": ("gpu/vk/vk_draw.cpp", "dry_mark_written: the dry pass"),
     "the dry pass (a draw's depth)": ("gpu/vk/vk_draw.cpp", "dry_mark_written: the dry pass"),
     "the dry pass (a dispatch's storage image)": ("gpu/vk/vk_draw.cpp", "dry_mark_written: the dry pass"),
+    "the dry pass (a draw's target, compared)": ("gpu/vk/vk_draw.cpp", "dry_mark_written_cmp (RX_VK_DRAW_CAPTURE_MARKSET): the dry pass"),
+    "the dry pass (a draw's depth, compared)": ("gpu/vk/vk_draw.cpp", "dry_mark_written_cmp: the dry pass"),
+    "the dry pass (a dispatch's storage image, compared)": ("gpu/vk/vk_draw.cpp", "dry_mark_written_cmp: the dry pass"),
     "the dry pass (a texture copy's destination)": ("gpu/vk/vk_xfer.cpp", "dry_mark_copy_target: ParLock held by the replay case"),
     "a buffer-to-texture copy": ("gpu/vk/vk_xfer.cpp", "copy_b2t: the ParLock of NOP_COPY_B2T and NOP_COPY_T2B "
                                  "(vk_replay.cpp)"),
@@ -93,7 +96,7 @@ struct Texture {   // (the fields the code cut out uses, as gpu/vk/vk_texture.h 
     struct Run { uint64_t off, guest, n; };
     std::vector<Run> runs;
     uint32_t runs_maps_gen = ~0u;
-    bool gpu_written = false, only_cleared = false;
+    bool gpu_written = false, only_cleared = false, image_empty = false;
     uint32_t gpu_gen = 0;
     bool released = false;
     uint32_t release_gen = 0;
@@ -381,7 +384,7 @@ int main(int argc, char**) {
 # the check of a texture already uploaded, and the check of one the GPU owns
 SEED = "    if (!tex->uploaded && tex->gpu >= (1ull << 40) && tex->page_map.empty()) {"
 SINCE = "    const uint32_t since = "
-CHECK = "    if (tex->uploaded && !gpu_dirty && !texture_dirty(*tex, since, dirty)) return tex;"
+CHECK = "    if (tex->uploaded && !gpu_dirty && !tex->image_empty && !texture_dirty(*tex, since, dirty)) return tex;"
 LIVE = "if (!texture_dirty(*tex, std::max(tex->upload_gen, tex->gpu_gen), cpu)) return tex;"
 
 # (C++ comments, and the string and character literals that may hold what looks like one: blanked, each character but a

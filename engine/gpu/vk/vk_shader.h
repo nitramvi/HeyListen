@@ -90,9 +90,16 @@ struct Program {
     // (hookshot) how many buffer, image, texel view and sampled texture descriptors its stages have, packed (vk_draw.cpp
     // desc_counts_pack); ~0: not counted yet
     mutable std::atomic<uint64_t> desc_counts{~0ull};
+    // (RENDER2, RX_VK_DESC_PARTIAL) 1: its texture, sampler and image handles are read from the driver banks only (no storage buffer, no table, no handle program),
+    // so a draw after another uniform buffer bind rebuilds only the uniform buffers; 0: not; -1: not judged yet (vk_draw.cpp program_partial_ok)
+    mutable std::atomic<int8_t> desc_partial{-1};
     // (hookshot) the translation's texture questions as answered, in the order asked: what makes this variant again with nothing
     // bound (the pipeline state list, vk_draw.cpp)
     std::vector<uint8_t> questions;
+    // (hookshot) the constant buffer words the translation found to be pointers to memory the game made (Env::IsCbufStorageBufferPointer),
+    // packed by ptr_word_pack: they decide which loads become storage buffer reads, so the descriptors the translation has. A pipeline
+    // state list's variant, translated before the game with nothing bound, is given them back (state record version 2)
+    std::vector<uint32_t> ptr_words;
     uint64_t codes[4]{};   // (hookshot) its stages' code keys: vertex (mesh), fragment, task, the header-only stage (the state list)
     // (hookshot, RX_VK_SHADER_KEY) a hash of what the driver compiles for this program: each stage's SPIR-V, the descriptor counts the
     // layout is made from, the push and vertex-input facts the pipeline reads. 0: not taken (switch off). The same program, translated by
@@ -160,7 +167,20 @@ std::unique_ptr<Program> seed_program_of(const uint64_t code[3], bool mesh, cons
 /// (Program::questions) and taking those answers (Program::answers); kept in memory for the precompile, and in the program cache.
 /// Null when a stage is not in the seed or it does not translate
 const Program* seed_variant_of(const uint64_t code[3], bool mesh, const uint32_t attributes[16], const uint8_t color_types[8],
-                               const std::vector<uint8_t>& questions, const std::vector<Program::Answer>& answers);
+                               const std::vector<uint8_t>& questions, const std::vector<Program::Answer>& answers,
+                               const std::vector<uint8_t>* order = nullptr, const std::vector<uint32_t>* pointer_words = nullptr);
+/// Whether the last seed_variant_of of this thread had as many descriptors as the answers it was given: a variant of the other layout's
+/// stages (a mesh program recorded on a GPU that makes it with a fallback) is made then with the descriptors of this one, under its own hash
+bool seed_variant_fit();
+/// (RX_VK_STATE_LIST_DIAG) the same record translated as a GPU of the other kind would (handle tables on where this device has them off, off
+/// where on), kept nowhere: the number of answers that translation has when it fits the record's order, else ~0
+size_t seed_variant_other_mode(const uint64_t code[3], bool mesh, const uint32_t attributes[16], const uint8_t color_types[8],
+                               const std::vector<uint8_t>& questions, const std::vector<uint8_t>& order, const std::vector<uint32_t>* pointer_words);
+/// Whether this device translates with handle tables (descriptor arrays for a handle read from a table)
+bool handle_tables_here();
+/// (RX_VK_STATE_LIST_DIAG) the stage a code key is in the seed (-1: absent), and why the last seed_variant_of of this thread gave what it gave
+int seed_stage_of(uint64_t code);
+const char* seed_variant_why(const char** desc, size_t* questions_used);
 /// The NVN stages of the bound program, for logs (stage field of each control section)
 void log_program_stages(const NvnState& s, const char* why);
 Shader::AttributeType attribute_type_of(uint32_t vattr);

@@ -181,8 +181,11 @@ not replace the builder: it runs it for you, with no window.
    screen's shape: the HUD keeps its 16:9 size, its corners at the screen's edges, and the in-game menu's **HUD layout** row
    (Graphics) puts it back in the middle 16:9, either in RecompLauncher or in the game. Two Graphics rows apply at once, in
    play, with no restart: **Handheld profile** (the game is told the console was undocked or docked, as a real one tells it; the
-   size of its picture, set at the start, follows after a restart) and **Volumetric fog**. Your saves are in the game folder's
-   `user\save` (Windows) or `~/.local/share/heylisten/save` (Linux), and the launcher backs them up.
+   size of its picture, set at the start, follows after a restart) and **Volumetric fog**. Your saves are in the
+   `recompdata/save` folder of the folder RecompLauncher installed HeyListen in, on Windows and Linux, and the launcher backs
+   them up. Saves from a release before that stay in the old folder (`user\save` in the game folder, or
+   `~/.local/share/heylisten/save` on Linux), and a launcher backup made before then puts its saves back there too: copy the old
+   folder's contents into `recompdata/save` once, with the game closed.
 
 The game is made in the `HeyListen` folder inside the folder RecompLauncher installed HeyListen in (the install folder is
 RecompLauncher's own setting: HeyListen's profile cannot choose it; ask for it in the launcher). To build it again (after
@@ -336,12 +339,104 @@ has no window style to change there).
 
 ## Mods
 
-File mods work as in Hookshot: put them in a `mods` folder in the game folder, beside `HeyListen.exe`, in the layout
-emulators use: `mods\<name>\romfs\...` holds files that replace or add to the game's own. A folder whose name starts with
-`-` or `_` is off; when two mods have the same file, the folder whose name sorts last wins (name them `01-...`, `02-...`).
-Nothing is rebuilt: the game reads them at its next start, and `hookshot_log.txt` names each mod and the files read from it.
-A mod that makes files bigger must ship the game's resource size table with its entries grown; the details are in
-`engine/readme.md` (Mods).
+HeyListen has a mod manager **inside the game**: press **Insert** (or your pad's menu button) and open the **Mods** tab. Its **Installed**
+view lists the mods in your game folder's `mods` folder and lets you switch each one on or off, put them in order, read their notes and
+remove them; its **Search GameBanana** view shows the mods other people made for this game and installs one with a press. A change is
+applied the next time the game starts (the tab says **Restart the game to apply**); a code mod also needs the game built again from the
+launcher (the link **Mods: rebuild the game with code mods (exeFS)...** under Play). Nothing of the manager runs until the tab is opened,
+and nothing is asked of gamebanana.com before the Search view is opened. The sections below describe the same rows and rules; where they
+say "page" or "tab", read the two views of the game's Mods tab.
+
+### The Installed tab
+
+- **A row per mod**: its name, its kind (RomFS: files that replace the game's own, read when the game starts; code (exeFS): patches that need
+  the game built again), its version and author when the mod says them, and its size. **Read me** shows the mod's read-me as plain text.
+- **The switch** turns a mod on or off. Off means the folder's name starts with `-`, the same rule as always, so a mod you switched off by
+  hand and one you switched off here are the same thing.
+- **Up and Down** set the order. When two mods have the same file, the one lower in the list wins. The order is kept in `mods\mods.json`,
+  and the manager also writes `mods\load_order.txt` (one mod name per line, the last one wins), which is what the game reads. A mod that is
+  in neither (a folder you put there by hand) comes before the others, in the order of its name, as it always did. A game folder with no
+  `mods.json` and no `load_order.txt` behaves exactly as before: the folder whose name sorts last wins.
+- **Conflicts** are written on the rows: two mods that replace the same file (and which one wins), or two code mods that write the same byte of
+  the game's code differently (the build refuses that, so the manager says it before you rebuild).
+- **Remove** moves the mod to `mods\.removed` in your game folder. Nothing is deleted: put the folder back to undo it.
+- **Install from a file...** takes a `.zip` (or a folder) and unpacks it into `mods\<name>\`. See "What is checked" below.
+- **A banner** says when the code mods that are on differ from the ones the game was built with. A game that has code mods has to be built again
+  for them to count: the banner's button starts the same rebuild as the old link did (about 15 minutes on a fast PC), after you confirm.
+
+### Browse GameBanana
+
+The **Browse GameBanana** tab shows the library of this game on [GameBanana](https://gamebanana.com/games/26242): search by name, sort, a
+category list, pages, and for each mod its picture, author, category, version, likes and last update. **Details** shows the author's
+description and licence (as plain text), the credits, a link to the mod's page, and the mod's **files**: a mod often has several (variants:
+choose one), each with its label, size and date, and an **Install** button. **Installed** and **Update available** marks tell what you
+have; **Check for updates** looks at the mods you installed from GameBanana.
+
+These are other people's works, hosted by GameBanana and shared under their authors' own licences: the credit to the author and the link
+to their page are always shown, and **HeyListen and its releases hold no mod file**. The tab only lists what GameBanana publishes and, when
+you press Install on one file, downloads that file from GameBanana.
+
+- **What is sent**: ordinary requests to GameBanana's public API (one at a time, with the plain name `HeyListen-ModManager/<version>`, no
+  cookie, no identifier of you, no telemetry). GameBanana sees your IP address, as any website does when you visit it. Answers are kept for ten
+  minutes in `mods\.cache`, and pictures are fetched only for the rows on screen. Nothing is asked of GameBanana until you open the tab, and
+  the Installed tab works with no network at all.
+- **What is checked before a file is unpacked**: the mod is not in the trash, withheld or private and is for this game; GameBanana's own
+  analysis and virus scan of that file are finished and clean; the file is a `.zip` (for anything else the page says to open the mod's page and
+  install it by hand); the download address is `https://` on `gamebanana.com` or one of its subdomains, and every redirect is checked too (a
+  redirect to another site stops the install); the download is cut off if it is bigger than the size GameBanana gives; then its size and its
+  **MD5** must be the ones GameBanana lists. Be clear about what MD5 is worth here: it catches a damaged or swapped download; the trust
+  comes from the `https` link to GameBanana, not from the MD5, which an attacker who could change the page could change too.
+- **Mods with a content rating** are hidden unless you turn them on in `mods\mods.json` (`"gamebanana": {"adult": true}`).
+- **The author's text is never shown as a web page**: tags are removed, nothing in it is followed, and **Open the page on GameBanana** opens
+  the mod's `gamebanana.com` page in your own browser only.
+
+### What is checked when a mod is installed (from a file or from GameBanana)
+
+The archive is treated as hostile. It is unpacked only into `mods\<name>\`, and the whole install is refused, with nothing left on disk, if any
+entry has an absolute path, a drive letter, `..`, a Windows device name (`CON`, `NUL`, ...), a stream or other forbidden character, a name that
+differs from another only by its case, if it holds a link, a device file or a password-protected entry, if it is a zip bomb (more than 20 000
+files, more than 2 GB for the archive or what it unpacks to, one file over 1 GB, or something packed more than 2000 times smaller; all but the last are
+settings in `mods\mods.json`, `"limits"`), or if it has no `romfs` or `exefs` folder (a mod is `<name>\romfs\...` or `<name>\exefs\...`, also
+under one or two leading folders, `contents\<16 hex digits>\...` and `atmosphere\contents\<16 hex digits>\...`). Only RomFS files, and
+`.ips` / `.pchtxt` patches in `exefs`, are installed; the author's `mod.json`, `mod.toml` and read-me stay with the mod, other files
+are left out. A program or script (`.exe`, `.bat`, `.ps1`, ...) in a mod is **not** installed. Nothing in the archive is ever run. Where the
+mod came from is written in `.heylisten.json` in its folder; the author's own `mod.json` is never touched.
+
+### What HeyListen can and cannot load
+
+- **RomFS mods work at run time**: the game reads them when it starts, no rebuild. `hookshot_log.txt` names each mod and the files read from it.
+  A mod that makes files bigger must ship the game's resource size table with its entries grown; the details are in `engine/readme.md` (Mods).
+- **Code mods need a rebuild**: the game is translated to PC code, so `.ips` and `.pchtxt` patches are applied by the builder (see below).
+- **A mod that adds a code module (`subsdk1` to `subsdk9`) is checked before it is installed.** Most of them (made with exlaunch or Skyline) hook the
+  game while it runs by rewriting its instructions in memory, and a translated game has no such instructions to rewrite: they cannot work. One
+  family can (see "Mods with an added module" below). The manager asks the builder's checker (it reads the module and its patch, and never runs them)
+  against the copy of the game's code your game folder keeps (`.hookshot_exefs`), and:
+  - **a module of the supported family** is installed like any code mod: it is on, the **Rebuild** banner appears and the install says "this mod adds
+    a code module of the supported kind";
+  - **any other** is refused, with the checker's reason in one sentence ("this mod adds a code module (subsdk7) that cannot be built into the game:
+    ..."), and what the mod says it requires; nothing is installed. A file you install by hand with `--force` (command line) is kept with a warning;
+  - **no copy of the game's code in the game folder** (a folder not built by a recent builder): the mod is installed **off**, with "cannot be checked
+    here: the game folder keeps no copy of the game's code; install it and the builder will check it at the rebuild".
+  Each row of the Installed list says which case a mod is in. If the checker is not part of your installation, the manager falls back to refusing
+  every such mod.
+
+### Mods by hand, as before
+
+The folder way still works and the manager reads it: put a mod in a `mods` folder in the game folder, beside `HeyListen.exe`, in the layout
+emulators use: `mods\<name>\romfs\...` holds files that replace or add to the game's own. A folder whose name starts with `-` or `_` is off.
+When two mods have the same file, the folder whose name sorts last wins (name them `01-...`, `02-...`), unless `mods\load_order.txt` says
+otherwise. Nothing is rebuilt: the game reads them at its next start.
+
+### The command line (for scripts; the game's Mods tab runs it too)
+
+The game's Mods tab runs one program, `mods.py` (`tools\modmgr\mods.py` in a release, `engine/builder/py/hookshot_builder/mods.py` in the
+source). Start it as a **file**, with the Python of the build tools, and pass every name as an argument (never inside a command string):
+`python -I -B mods.py <command> [arguments] --game <game folder>`. (`python -m hookshot_builder.mods` works only without `-I`, from
+`engine/builder/py`.) It prints one JSON object: `{"ok": true, ...}` or `{"ok": false, "error": "..."}`. Commands: `status` (the Installed view in one answer), `state-id`, `list`, `enable <name>`,
+`disable <name>`, `order <names...>` (lowest priority first), `move <name> up|down`, `remove <name>`, `install <zip or folder> [--name N]
+[--replace] [--off] [--force]`, `readme <name>`, `needs-rebuild`, and `gb list|categories|show <id>|install <id> [--file ID] [--variant
+NAME]|updates|picture <url>` (`--file auto` picks the newest installable file). Options for a menu that draws its own text: `--ascii`, `--charset`,
+`--maxlen`; `--progress` writes progress lines on stderr. The full contract, key by key, is in `docs/mod-manager-cli.md`.
 
 ### Code mods (exeFS)
 
@@ -349,25 +444,40 @@ Code patches (`.ips`, `.pchtxt`) change the game's own instructions. The game's 
 is built, so the **builder** applies them, before the translation, and the game has to be built again for them to count.
 Nothing is read from them when the game starts.
 
-1. Put the mod in `mods\<name>\exefs\` of the game folder: an `.ips` file named after the module's build id
-   (`<build id>.ips`, as Atmosphere reads it) or a `.pchtxt` file (any name; it names its build id on its `@nsobid-` line).
+1. Put the mod in `mods\<name>\exefs\` of the game folder (or install it with the **Mods** page): an `.ips` file named after the module's
+   build id (`<build id>.ips`, as Atmosphere reads it) or a `.pchtxt` file (any name; it names its build id on its `@nsobid-` line).
    Only mods made for this game's build are accepted: a patch for another version stops the build with the mod's name.
-2. Open the builder. On the game folder's start page choose **Code mods (exeFS)**: it lists the mods it found with their
-   patches and what each applies to, tells the risks and how long the rebuild takes, and rebuilds the game when you confirm.
-   (When you build the game the first time, tick **Code mods (exeFS)** on the options page instead.) The choice stays with
-   the game folder: an update of the game applies the mods again. To take a code mod out, put `-` before its folder's name
-   (or delete it) and rebuild with the option on, or rebuild with it off.
+2. Open the **Mods** page: a banner says when a rebuild is needed, tells the risks and how long the rebuild takes, and rebuilds the game when
+   you confirm. (When you build the game the first time, tick **Code mods (exeFS)** on the options page instead.) The choice stays with
+   the game folder: an update of the game applies the mods again. To take a code mod out, switch it off (a `-` before its folder's name)
+   or remove it, and rebuild.
 3. Start the game. `hookshot_log.txt` says which functions a code mod left to the translated code.
 
-A game that is already built shows only **Play** (and **Update** when a new version exists) as buttons; the way to build it again with code mods is the 
-link **Mods: rebuild the game with code mods (exeFS)...** under them. The build log says, mod by mod, which files were applied and which were not used.
+The build log says, mod by mod, which files were applied and which were not used.
 
 What to expect:
 
-- **Only `.ips` and `.pchtxt` patches are applied.** A mod that comes with a `subsdk` file (`subsdk4`, `subsdk7`, ...; made with exlaunch or Skyline) 
-  is a second program that hooks the game while it runs, by rewriting the game's instructions in memory. A translated game has no such instructions 
-  to rewrite, so these mods cannot work, and the builder lists the file as "NOT USED" with the reason. The small `.ips` patch such a mod also ships 
-  is applied, but it is usually only the hook into the subsdk, so it does nothing useful. `main.npdm` is not read either.
+- **Only `.ips` and `.pchtxt` patches are applied.** `main.npdm` is not read either.
+- **Mods with an added module (`subsdk1` to `subsdk9`): one family works, the others cannot.** Such a mod ships a small second
+  program beside its `.ips`. The builder reads that program (it never runs it to find out) and decides:
+  - **Works**: a module that rewrites nothing. Its `.ips` turns one or two of the game's instructions into calls to small
+    bridges, and the module only puts the addresses of its own functions where those bridges look, then calls the game's
+    functions. The builder translates the module with the game, places it after the game's own modules (nothing of the game
+    moves), runs its start code once before the game starts, as the console does, and the game must be rebuilt for it (with
+    the mod off, rebuild again to go back). The *Always-On Rupee Counter* is of this family and was seen working; the *HUD of Time* clock is too (it builds, runs and
+    draws its plate), but its digits did not show in our tests.
+    The module's messages appear in `hookshot_log.txt` as `debug:` lines. Such modules are often written by hand and do
+    not follow the usual rules for registers across calls, so their functions are translated without the register
+    speed-up the game's own code gets (registers kept in memory); they are small and run little, so the game's speed
+    does not change.
+  - **Cannot work**: a module made with exlaunch, Skyline or a loader built on them, which hooks the game by rewriting its
+    instructions in memory while it runs (a translated game has no such instructions to rewrite); a module that needs another
+    module to load it (a "core"; it names symbols that module provides); one that maps or protects memory, or makes code at run
+    time; one whose jumps the builder cannot follow to a known place. The builder refuses the mod with the reason in one plain
+    sentence, and the build stops until it is turned off (put `-` before its folder's name).
+  - Two mods that ship the same `subsdkN` name can both be on when both work: the second takes a free number at build time.
+    Two mods whose bridges use the same place in the game's memory cannot (the second would find it taken): the build says so.
+  - These modules are their authors' works: HeyListen ships none of them and changes nothing in them.
 
 - **A rebuild costs a lot of time**: the whole game is translated again from the patched code, then only the compiled parts
   that changed are compiled again. On the main PC (Ryzen 7 7800X3D, 8 build workers) the translation took 9 minutes and the compile and link 6 more: about 16 minutes in all; slower PCs take longer, and the builder shows its own estimate. Taking the mod out later costs the same. Without code mods nothing changes: a game
@@ -375,7 +485,8 @@ What to expect:
 - **Code patches can break the game or the save**, or stop working after a game update. Keep a copy of your saves first.
 - Offsets: both formats count from the start of the module's file, whose header is 0x100 bytes long (a module's own address is
   the offset minus 0x100); a `.pchtxt` offset gets its `@flag offset_shift` added first. A patch may change code, constants
-  and data, but only inside the module (a write outside it, into its header, or between its parts is refused). Two mods that
+  and data, but only inside the module (a write outside it, into its header, or between its parts is refused; the rest of the
+  code's last page is the exception, as on the console, which maps it with the code: bridges sit there). Two mods that
   write the same byte differently are refused, the same value is fine.
 - Where the native engine answers a function itself (graphics recording, job system, physics boxes and so on), a patch inside
   that function wins: the engine leaves that function to the translated code, which carries the patch, and logs it
@@ -426,6 +537,26 @@ next frame. The row never asks for a restart. Where a mod replaces the game's fo
 [Kenney's](https://kenney.nl/assets/input-prompts) CC0 Input Prompts, into the `prompts` folder there; they are not downloaded or
 copied from anywhere, so a folder from another build is not needed. No `prompts` folder in your game folder (a game built by a release up to 0.4.2,
 whose builder could not draw them): update to a newer release and build again to make it; the game's log says `prompts: NO PROMPTS FOLDER` while it is missing, the Button prompts row's help says it changes nothing, and the builder prints a boxed WARNING when it could not draw them (it needs the packages of `nx2/prompt_requirements.txt`).
+
+## Multiplayer (experimental, off by default)
+
+A first, small way to see other players' Link: up to four games (one host and up to three guests) on one network, or one player opens a UDP
+port on his router. No server of ours, no relay, no account. What is shared is only the other players' Link (where he stands, which way, his
+animation, in the same map); items, flags, enemies and the map itself are not.
+
+The Insert menu's Gameplay tab has **Multiplayer (experimental)** (Off / Host / Join) and **Multiplayer port** (47500 to 47509). They apply
+after a restart. The address of the host and the shared passphrase are two lines of `hookshot_options.ini` in the game folder, typed once:
+
+    multiplayer_address=192.168.1.20
+    multiplayer_passphrase=any words, the same on every game
+
+(the same words on every game, or the packets are dropped; leave the line out for no passphrase). For scripts and tests the switches
+`HL_COOP_HOST=<port>`, `HL_COOP_JOIN=<ip>:<port>` and `HL_COOP_PASS=<words>` do the same and win over the menu.
+
+The other Link is made from your own game's files: run `python -I engine/nx2/puppet_pack.py --romfs <your romfs folder> --out <folder>/puppet`
+once and start the game with `HOS_MODS=<folder>` (the mod folder holds `puppet/romfs`); a game without it shows nothing. A player who sets none
+of this runs none of this code. If Windows asks whether HeyListen may use the network, allow it on a private network for a host; a guest needs
+nothing (its replies come back through its own outgoing packets).
 
 ## Sound output device
 

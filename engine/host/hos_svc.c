@@ -136,7 +136,7 @@ static int spin_for_release(uint64_t mutex, uint32_t held) {
     static int64_t limit = -1;
     if (limit < 0) {
         const char *e = getenv("HOS_SPIN_US");
-        limit = (e ? atoll(e) : 20) * 1000;
+        limit = (e ? atoll(e) : hos_spin_default_us()) * 1000;
     }
     static int misses[256], tries[256];
     const unsigned slot = (unsigned)(mutex >> 3 ^ mutex >> 11) & 255;
@@ -377,16 +377,34 @@ void hos_kernel_dump(void) {
 
 /* svcQueryMemory: MemoryInfo { u64 addr, size; u32 state, attr, perm, ipc_refs, device_refs, pad } */
 extern const uint64_t hos_image_end;
+extern const int hos_segment_count, hos_added_count;   /* (gen/hos_image.c, nx2/subsdk_mods.py: 0 without added modules) */
+extern const uint64_t hos_segments[][3];
 static void query_memory(uint64_t out, uint64_t addr) {
     uint64_t base = 0, size = 0;
     uint32_t state = 0, perm = 0;   /* Free */
     uint64_t stack, stack_size;
     hos_thread_stack(hos_self(), &stack, &stack_size);
     if (addr >= stack && addr < stack + stack_size) { base = stack; size = stack_size; state = 0x0B; perm = 3; }   /* Stack */
+    else if (addr >= hos_image_base && addr < hos_image_end && hos_segment_count > 0) {
+        /* (a build with modules exeFS mods add, nx2/subsdk_mods.py: each module's segments as the console maps them, which is
+           how such a module finds the game's main module, walking down from its own address) */
+        for (int i = 0; i < hos_segment_count; i++)
+            if (addr >= hos_segments[i][0] && addr < hos_segments[i][1]) {
+                base = hos_segments[i][0]; size = hos_segments[i][1] - base;
+                perm = (uint32_t)hos_segments[i][2]; state = perm == 3 ? 0x04 : 0x03;   /* CodeData or Code */
+                break;
+            }
+    }
     else if (addr >= hos_image_base && addr < hos_image_end) { base = hos_image_base; size = hos_image_end - base; state = 0x03; perm = 5; }   /* Code */
     else if (addr >= HOS_HEAP_BASE && addr < HOS_HEAP_BASE + hos_heap_size) { base = HOS_HEAP_BASE; size = hos_heap_size; state = 0x05; perm = 3; }   /* Normal */
     else if (addr >= HOS_SYSTEM_BASE && addr < HOS_SYSTEM_END) { base = HOS_SYSTEM_BASE; size = HOS_SYSTEM_END - HOS_SYSTEM_BASE; state = 0x05; perm = 3; }
     else { base = addr & ~0xFFFULL; size = 0x1000; }   /* Free: one page, enough for callers probing an address */
+    if (hos_added_count > 0) {   /* (with added modules: the first answers in the log, the proof that every caller still finds its own) */
+        static volatile long logged;
+        if (InterlockedIncrement(&logged) <= 64)
+            hos_log("mods: QueryMemory(%#llx) -> %#llx +%#llx perm %u state %#x", (unsigned long long)addr,
+                    (unsigned long long)base, (unsigned long long)size, perm, state);
+    }
     memset(GP(out), 0, 0x28);
     G64(out) = base;
     G64(out + 8) = size;
@@ -528,7 +546,7 @@ void a64_svc(Ctx *c, uint32_t imm) {
         }
         {   /* (pages under a Vulkan import stay committed, zeroed: hos_mem.c FreeMemoryPages) */
             extern int rx_guest_imported(uint64_t lo, uint64_t hi);
-            if (rx_guest_imported(c->x[0], c->x[0] + c->x[1])) memset(GP(c->x[0]), 0, (size_t)c->x[1]);
+            if (rx_guest_imported(c->x[0], c->x[0] + c->x[1]) || (hos_gl_n && hos_gl_overlap(c->x[0], c->x[0] + c->x[1]))) memset(GP(c->x[0]), 0, (size_t)c->x[1]);   /* (HOS_GUEST_LARGE: zeroed, not decommitted) */
             else if (hos_gp_ready() && hos_gp_touches(GP(c->x[0]), (size_t)c->x[1])) hos_gp_decommit(GP(c->x[0]), (size_t)c->x[1]);
             else hos_gp_hold(1), VirtualFree(GP(c->x[0]), (SIZE_T)c->x[1], MEM_DECOMMIT), hos_gp_hold(0);
         }

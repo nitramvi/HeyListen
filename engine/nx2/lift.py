@@ -33,6 +33,7 @@ import dead_flags   # (longshot #1576) the kit's dead_flags, answered at once fo
 import fastvec   # (longshot #1576, Veix) TBL / EXT, vector loads and DUP as single vector instructions (A64_VBYTES, A64_VMOVES)
 import vecfp   # (longshot #1782, snaildev99) SSE fast paths for lane-by-lane float forms (A64_VECFP)
 import fpxkeep   # (longshot #1905, snaildev99) NaN, infinite operands and exact-zero multiply-adds kept off the software bodies (A64_FPXKEEP)
+import stackmarks   # (LIFTOPT1) vector stores through SP / x29 without page marks: A64_SP_VSTORES
 import cmpflags   # (longshot #1871, dyst) a subtraction's V as N xor (a < b): A64_SUB_V
 import nativefp   # (ProjectReLink, pixl27) native floating point in the hot functions, FPX_EASY, vector registers as locals
 import lift_fixes
@@ -49,6 +50,7 @@ import a64_rtgen
 
 insn.install()
 vecfp.install()   # (around insn's translate: the forms the kit's passes and the FP blocks leave, behind SSE fast paths)
+stackmarks.install()   # (the kit's stack_stores / frame_stores: the stores of vector registers through SP too)
 cmpflags.install()   # (around that translate: text only, after the forms are chosen)
 fpxkeep.install()   # (the kit's lane routes and wrappers, in a64_fpx.h's text)
 nativefp.install_regs()   # (ProjectReLink, pixl27) A64_LOCAL_VREGS: the kit's localize_regs as guest_locals wraps it
@@ -57,6 +59,7 @@ dead_flags.install()
 fastvec.install()   # (around the kit's hot_text, fpx_header and Lifter.emit_function: after the FP blocks)
 lift_fixes.install()
 nativefp.install()   # (ProjectReLink, pixl27) A64_NATIVE_FP, A64_FPX_EASY: around fpx_header, hot_text and emit_function, last
+local_regs.install_hot()   # (JOBS8) A64_HOT_LOCALS: after every pass that wraps hot_text
 
 
 def module_of(img, pc):
@@ -172,9 +175,17 @@ def main():
         spans = adr_entries.fde_spans(img.modules)
         refs = adr_entries.code_address_refs(open(os.path.join(img_dir, "image.bin"), "rb").read(), meta, spans=spans)
         new = {e for e in refs if img.in_code(e)} - img.entries
+        if getattr(img, "added", None):   # (an added module's ADR targets are mostly its strings: only the pointers its reading proved)
+            import subsdk_mods
+            new = subsdk_mods.keep_game_refs(img, new)
         img.entries |= new
         print("ADR / ADRP+ADD code addresses outside the %d unwind-covered functions: %d, %d of them new entries" % (
             len(spans), len(refs), len(new)))
+    if getattr(img, "added", None):   # (exeFS mods' added modules, nx2/subsdk_mods.py: their entries and the game's they branch to)
+        import subsdk_mods
+        print(subsdk_mods.lift_entries(img, img_dir))
+    elif os.path.isfile(os.path.join(img_dir, "added_entries.json")):   # (an earlier lift's, with mods: not this one's)
+        os.remove(os.path.join(img_dir, "added_entries.json"))
     L = a64_lift.Lifter(img)
     if a.standalone:   # (hookshot) widescreen and ultrawide: C after a few of the game's instructions
         import oot_wide
@@ -188,12 +199,22 @@ def main():
         import oot_near   # (first person's near plane, host/hos_main.c hos_oot_near)
         oot_near.install(L, img)
     L.discover(max_insns=a.max_func)
+    if getattr(img, "added", None):   # (hand-written modules: no registers as C locals, nx2/subsdk_mods.py)
+        print(subsdk_mods.keep_context(L, img))
     if local_regs.text_passes():   # (nx2/guest_locals.py: which functions keep the context, and keep main's text)
         print("locals: %d functions with spliced code kept in the context" % local_regs.keep_spliced(L))
         print("locals: %d functions entered above their first block kept in the context" % local_regs.keep_entered_below(L))
         print("locals: %d functions that hold an address the text edits name kept in the context" % (
             local_regs.keep_mentioned(L, local_regs.mentioned_addresses())))
-        print("locals: %d hot functions kept in the context (FP blocks)" % local_regs.keep_hot(L))
+        _nh = local_regs.keep_hot(L)
+        if local_regs.hot_locals():
+            _sel = sum(1 for e in L.funcs if L.fname(e) in a64_lift.hot_functions() and e not in L.no_local)
+            print("locals: %d of the hot functions get %d registers as locals (A64_HOT_LOCALS=%s, A64_HOT_LOCALS_MAX=%d, %s)" % (
+                _sel, local_regs.hot_locals_n(), local_regs.hot_locals_mode(), local_regs.hot_locals_max(),
+                "the functions of A64_HOT_LOCALS_FUNCS / nx2/hot_locals_funcs.txt" if local_regs.hot_locals_names() is not None else "no list"))
+        print("locals: %d hot functions %s%s" % (_nh, "may have general registers as locals (A64_HOT_LOCALS; the functions the edits name stay in the context)"
+                                                 if local_regs.hot_locals() else "kept in the context (FP blocks)",
+                                                 "; their flags are locals (A64_HOT_FLAGS, default on)" if local_regs.hot_flags() else ""))
         cold = local_regs.keep_not_ran(L)
         print("locals: every other function has them (A64_LOCAL_FUNCS=<file> lists the ones that may)" if cold is None else
               "locals: %d functions A64_LOCAL_FUNCS does not list kept in the context" % cold)
@@ -213,7 +234,7 @@ def main():
             poll.install()
         gen = os.path.join(out_dir, "gen")
         files = chunks.write(L, gen, os.path.join(a.work, "image"), a.rechunk and not a.standalone,
-                             counters=[] if a.no_polls else [poll.stats])
+                             counters=([] if a.no_polls else [poll.stats]) + [local_regs._pre_hot])
         import oot_patches
         main_build = next((m["build_id"] for m in meta["modules"] if m["name"] == "main"), "")
         chunks.edit_c(gen, L.stats, a.standalone and main_build == oot_patches.LIFE_BUILD_ID, whole=not a.max_func)
@@ -230,6 +251,9 @@ def main():
         L.report()
         if nativefp.report():
             print(nativefp.report())
+        if "marks_new_own" in L.stats:   # (LIFTMARK1, A64_MARK_STATS=1) the page marks the lifted C pays: stores that mark themselves + group marks
+            print("page marks: kit %d + %d groups, now %d + %d groups (%d stores written through an alias root)" % (
+                L.stats["marks_kit_own"], L.stats["marks_kit_group"], L.stats["marks_new_own"], L.stats["marks_new_group"], L.stats.get("rewritten", 0)))
         print("interrupt polls: %d loop headers in %d functions" % (poll.stats["polls"], poll.stats["functions"]))
         print("wrote %d code files to %s (%.0fs)" % (len(files), gen, time.time() - t0))
     print("done (%.0fs)" % (time.time() - t0))

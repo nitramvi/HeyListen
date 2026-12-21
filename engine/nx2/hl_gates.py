@@ -40,6 +40,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOST = os.path.join(HERE, "..", "host")
+# HL_CHECK_GATE(804f5030, "<hash>"): a gate of a CHECK build only (JOBS13): asked for only when RX_STORE_LOG=1 (nx2/build.py),
+# so a normal build's lifted text has no line for it
+WANT_CHECK = re.compile(r'^HL_CHECK_GATE\(\s*([0-9a-f]{8})\s*,\s*"([0-9a-f]*)"\s*\)', re.M)
 WANT = re.compile(r'^HL_GATE\(\s*([0-9a-f]{8})\s*,\s*"([0-9a-f]*)"\s*\)', re.M)
 MARK = re.compile(r"^.*/\* hl gate ([0-9a-f]{8}) \*/\n", re.M)
 HEAD = "void f_%s(Ctx *__restrict A64_NOESC c) {\n"
@@ -204,10 +207,29 @@ def movie_site(s, addr, off):
 #   Navi's turn toward Link (host/hl_high_fps.c, hos_oot_navi_turn): above a cap of 60 the core runs at 60 Hz with the arguments
 #   (seconds, step) of a whole step, called from the hook itself so that its result (w0, which its callers read) is kept; on the
 #   frames between it returns at once with that kept result. The game's call otherwise.
+# - HL_WRAP_HOOK(800219e0, "<hash>[,<hash>]"): (HeyListen; host/hl_wrap.c, the ground for modules such as co-op) host code before and
+#   after the WHOLE function. At its head: when hl_wrap_active (a module registered something) and the registry has this address, the
+#   head calls hl_wrap_enter (the before callback, the arguments x0-x7 in the Ctx may change), runs the function by calling itself
+#   once (a thread-local flag sends that second entry past the hook; a recursive call of the game is wrapped too), then hl_wrap_leave
+#   (the after callback sees the result x0). Nothing registered: one load and a branch, the function as it was. The hash is of the
+#   function's text in the form the lift writes for a hooked function (the context kept); both forms of the lift are listed.
+# - HL_PROBE_HOOK(81b5a3c0, "<hash>", "<label> ..."[, <base>]): (HeyListen, a measurement: host/hl_math.c) a call
+#   hl_math_probe_hit(c, base + i) after the head of each loop label listed (i its place in the list, from 0): which loops of a
+#   long function run, how often. A label written "A>B" calls hl_math_probe_jump(c, base + i) instead and goes to the label B
+#   of the same function when it returns non-zero (the contact solver's native rows: host/hl_math.c).
+#   A token "*" puts the same hit after every atomic OR / add on a 32-bit word of the function (a wake after a store: host/hl_cull.c).
 # Each goes in only where its function's text hashes as recorded, both lines of a kind or none. The marker is the address
 # plus one, as a step hook's (one hook a function), so a tree that does not ask for it takes it out as a stale gate.
-WANT_LIFT = re.compile(r'^HL_(SOUND|SOLVER|WHOLE|HEAP|NEW|BGM|TURN|HORSE|FLOOR|DRIVE|LOOP|POSE|SONG|OCB|TALK|NAVITURN)_HOOK\(\s*([0-9a-f]{8})\s*,\s*"([0-9a-f,]*)"((?:\s*,\s*(?:\d+|"[^"\n]*"))*)\s*\)',
+def probes_on():
+    """HL_PROBES=1 where the lift's gates are made: a build for a measurement keeps the probes that only measure (HL_PROBED_HOOK, a label written with a trailing ~)"""
+    # HL_PROBES=1 (unset: off): where the lift's gates are made, a build for a measurement keeps the lift's probes that only measure (the culling item's 541 block heads, HL_CULL_PROF; the physics loops' counters, HL_MATH_PROBE_SOLVER / HL_MATH_PROBE_CLOTH / HL_DRV_PROBE); the shipped lift has no call at them
+    return os.environ.get("HL_PROBES", "").strip().lower() in ("1", "on", "true", "yes")
+
+
+WANT_LIFT = re.compile(r'^HL_(SOUND|SOLVER|WHOLE|HEAP|NEW|BGM|TURN|HORSE|FLOOR|DRIVE|LOOP|POSE|SONG|OCB|TALK|NAVITURN|WRAP|PROBE|PROBED|SCAN)_HOOK\(\s*([0-9a-f]{8})\s*,\s*"([0-9a-f,]*)"((?:\s*,\s*(?:\d+|"[^"\n]*"))*)\s*\)',
                        re.M)
+# (a probe token "*": the lifted atomic OR / add on a 32-bit word, as the lift writes it, a whole line from its start)
+ATOMIC_RE = re.compile(r"^\{ uint64_t _a = c->x\[\d+\]; uint32_t \*_p = \(uint32_t \*\)A64_PTR\(_a\); uint32_t _o = __atomic_fetch_(?:or|add)\([^\n]*\n", re.M)
 CUT = "    c->x[%d]=recomp_fp_to_int(c->vreg[0][0]&UINT64_C(0xffffffff),32,32,1,3,c->fpcr,&c->fpsr);\n"
 SOUND_SLOT = "g_module_base + 0x80435000ULL + (int64_t)75927552"   # (the page of the step's pointer, whose +2192 holds it)
 SOUND_LOAD = ("    c->x[8]=" + SOUND_SLOT + ";\n"
@@ -238,6 +260,12 @@ WHOLE_TIMES_LOAD = "    c->x[%d]=recomp_load32(c,c->x[19] + 76);\n"   # (the wat
 # (the unsigned cut's addition of the elapsed counter: "u<N>" anchors on the cut followed by the addition to x<N>)
 WHOLE_ADD = ("    { uint64_t _a=c->x[%d],_b=((uint64_t)(uint32_t)(((uint32_t)(c->x[8])) << 0)),_r=_a+_b; _r&=0xFFFFFFFFULL; "
              "c->x[8]=_r; }\n")
+
+
+# (the slot scan 0x80364080, HL_SCAN_HOOK: the line that makes the slot's address, the lock call, the unlock call)
+SCAN_SLOT = "    { uint64_t _r = c->x[10] + (uint64_t)((int64_t)(int32_t)c->x[8] * (int64_t)(int32_t)c->x[27]); c->x[23] = _r; }\n"
+SCAN_LOCK_CALL = "c->x[30] = 0x80364244ULL; f_851047f0(c);\n"
+SCAN_UNLOCK = "c->x[30] = 0x80364208ULL; f_851048a0(c);\n"
 
 
 # (Link's driven body: the path's two copies, the body loaded into x23 or x24, then the target's reads: the line goes after the load)
@@ -352,12 +380,37 @@ def lift_lines(kind, addr, args, body=None):
                 (0 if addr == "832b2af0" else 1) + mark]
     if kind == "talk":
         return ["    { extern void hos_oot_talk_event(int); hos_oot_talk_event(%d); }" % args[0] + mark]
+    if kind == "wrap":
+        return ["    { extern volatile int hl_wrap_active; static _Thread_local int _hlw; if (_hlw) _hlw = 0; else if (__builtin_expect(hl_wrap_active, 0)) { "
+                "extern int hl_wrap_enter(Ctx *A64_NOESC, uint64_t, uint64_t *); extern void hl_wrap_leave(Ctx *A64_NOESC, uint64_t *); uint64_t _w[16]; "
+                "if (hl_wrap_enter(c, 0x%sULL, _w)) { _hlw = 1; f_%s(c); hl_wrap_leave(c, _w); return; } } }" % (addr, addr) + mark]
     if kind == "naviturn":
         return ["    { extern int hos_oot_navi_turn(uint64_t, uint64_t *, uint64_t *); extern uint64_t hos_oot_navi_last(uint64_t); "
                 "extern void hos_oot_navi_result(uint64_t, uint64_t); static _Thread_local int _in; "
                 "if (!_in) { const uint64_t _o = c->x[0]; const int _r = hos_oot_navi_turn(_o, c->vreg[0], c->vreg[1]); "
                 "if (_r == 0) { c->x[0] = hos_oot_navi_last(_o); return; } "
                 "if (_r == 1) { _in = 1; f_%s(c); _in = 0; hos_oot_navi_result(_o, c->x[0]); return; } } }" % addr + mark]
+    if kind == "probe":
+        base = args[1] if len(args) > 1 else 0   # (a hook's numbers start there: several probed functions share the call)
+        out = []
+        for i, token in enumerate(args[0].split()):
+            if token.endswith("~"):   # (RECRUN3: a label that only measures: in the lift only when HL_PROBES=1; i keeps counting it, the ids of the others do not move)
+                if not probes_on():
+                    continue
+                token = token[:-1]
+            if token == "*":
+                out += ["    { extern void hl_math_probe_hit(Ctx *A64_NOESC, unsigned); hl_math_probe_hit(c, %du); }" % (base + i) + mark
+                        for _ in ATOMIC_RE.finditer(body)]
+            elif ">" in token:   # (a label "A>B": the hook may take the jump to B, as the function would have gone there)
+                out.append("    { extern int hl_math_probe_jump(Ctx *A64_NOESC, unsigned); if (hl_math_probe_jump(c, %du)) goto L_%s; }"
+                           % (base + i, token.split(">")[1]) + mark)
+            else:
+                out.append("    { extern void hl_math_probe_hit(Ctx *A64_NOESC, unsigned); hl_math_probe_hit(c, %du); }" % (base + i) + mark)
+        return out
+    if kind == "scan":   # (the slot scan's empty slots: the peek before the lock, and the label after the unlock it jumps to)
+        return ["    { extern volatile int hl_scan_on; extern int hl_scan_skip(Ctx *A64_NOESC); "
+                "if (__builtin_expect(hl_scan_on, 0) && hl_scan_skip(c)) goto L_hl_%s; }" % step_id(addr) + mark,
+                "L_hl_%s:;" % step_id(addr) + mark]
     if kind == "ocb":
         return ["    { extern uint64_t hos_oot_ocb_pick(Ctx *A64_NOESC, uint64_t, uint64_t); "
                 "c->x[21] = hos_oot_ocb_pick(c, c->x[19], c->x[21]); }" + mark]
@@ -472,8 +525,36 @@ def lift_places(body, addr, kind, args):
         return [body.index(call) + len(call)] if call and body.count(call) == 1 else None
     if kind == "talk":
         return [len(HEAD % addr)] if len(args) == 1 and isinstance(args[0], int) else None
+    if kind == "wrap":
+        return [len(HEAD % addr)] if not args else None
     if kind == "naviturn":
         return [len(HEAD % addr)] if not args else None
+    if kind == "probe":
+        if len(args) not in (1, 2) or not isinstance(args[0], str) or (len(args) == 2 and not isinstance(args[1], int)):
+            return None
+        places = []
+        for token in args[0].split():
+            if token.endswith("~"):   # (RECRUN3: see apply_lift's emit: a measuring label is left out unless HL_PROBES=1)
+                if not probes_on():
+                    continue
+                token = token[:-1]
+            if token == "*":   # (every atomic OR / add of the function: the place right after its line)
+                places += [m.end() for m in ATOMIC_RE.finditer(body)]
+                continue
+            label, _, to = token.partition(">")
+            anchor = "L_%s:; A64_POLL(c);\n" % label
+            if body.count(anchor) == 0:   # (a label only a forward branch reaches carries no poll)
+                anchor = "L_%s:;\n" % label
+            if body.count(anchor) != 1 or (to and body.count("\nL_%s:" % to) != 1):
+                return None
+            places.append(body.index(anchor) + len(anchor))
+        return places
+    if kind == "scan":
+        if args or body.count(SCAN_SLOT) != 1 or body.count(SCAN_LOCK_CALL) != 1 or body.count(SCAN_UNLOCK) != 1:
+            return None
+        if body.index(SCAN_SLOT) > body.index(SCAN_LOCK_CALL):
+            return None
+        return [body.index(SCAN_SLOT) + len(SCAN_SLOT), body.index(SCAN_UNLOCK) + len(SCAN_UNLOCK)]
     if kind == "ocb":
         anchor = OCB_LABEL + OCB_TEST
         return [body.index(anchor) + len(OCB_LABEL)] if body.count(anchor) == 1 else None
@@ -506,6 +587,10 @@ def wanted_lifts(host=HOST):
             for kind, addr, h, rest in WANT_LIFT.findall(f.read()):
                 args = tuple(int(a) if a.isdigit() else a.strip('"')
                              for a in re.findall(r'\d+|"[^"\n]*"', rest))
+                if kind == "PROBED":
+                    if not probes_on():   # (RECRUN2) HL_PROBES=1: the lift of a build made for a measurement keeps the probes that only measure (HL_PROBED_HOOK, e.g. the culling item's 541 block heads for HL_CULL_PROF); unset: the shipped lift has no call at them
+                        continue
+                    kind = "PROBE"
                 out[addr] = (h, kind.lower(), args)
     return out
 
@@ -534,7 +619,9 @@ def wanted(host=HOST):
     out = {}
     for path in sorted(glob.glob(os.path.join(host, "hl_*.c"))):
         with open(path, encoding="utf-8", errors="replace") as f:
-            for addr, h in WANT.findall(f.read()):
+            text = f.read()
+            for addr, h in WANT.findall(text) + (WANT_CHECK.findall(text) if os.environ.get("RX_STORE_LOG", "").strip().lower()
+                                                 in ("1", "on", "true", "yes") else []):
                 if addr in out and out[addr] != h:
                     raise SystemExit("hl_gates: %s is gated twice with different hashes" % addr)
                 out[addr] = h
