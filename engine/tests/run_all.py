@@ -36,6 +36,7 @@ ARGS = {
     "tests/test_sparse_bind_failure.py": ["--cxx", "{cxx}", "--headers", "{vulkan_headers}"],
     "tests/test_dead_targets_sweep.py": ["--cxx", "{cxx}"],
     "tests/test_modmenu_core.py": ["--cxx", "{cxx}"],
+    "tests/test_gamesmenu_core.py": ["--cxx", "{cxx}"],
     "tests/test_modmenu_helper.py": ["--cxx", "{cxx}"],
     "tests/test_cold_gate.py": ["--cxx", "{cxx}"],
     "tests/test_target_retention.py": ["--cxx", "{cxx}"],

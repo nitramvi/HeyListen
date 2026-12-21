@@ -20,6 +20,7 @@ enum Part {
     kListLine,  // a list (the teleport list, the inventory): a line as shown (index, 0 the top one), side -1 the left half, 1 the right half
     kButton,    // the restart question's buttons: index 0 Later, 1 Restart now
     kMods,      // the Mods tab: a cell of its page (index the line, side the cell, -1 none)
+    kGames,     // (heylisten-arc) the Games tab: a line of its page (index the line)
 };
 struct Hit {
     Part part = kNone;
