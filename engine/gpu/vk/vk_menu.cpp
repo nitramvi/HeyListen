@@ -3499,21 +3499,6 @@ void menu_tick() {
         restart_state.choose_later(now);
         open_now = false, page = 0, changed = true;
     };
-    {   // ((heylisten-arc) HL_MENU_START=games, the HeyListen shortcut's: the menu opens by itself on the Games tab once the start-up
-        // screen is gone and the game has drawn ~1.5 s, as if Insert had been pressed there: the games, the saves and the switches first)
-        static const bool start_games = [] {
-            const char* e = getenv("HL_MENU_START");
-            return e && !strcmp(e, "games");
-        }();
-        static int start_games_ticks = 0;
-        if (start_games && start_games_ticks >= 0 && !startup_on.load(std::memory_order_acquire) && !open_now.load() &&
-            ++start_games_ticks > 90) {
-            start_games_ticks = -1;
-            cur_tab = TAB_GAMES;
-            press[0] = true;
-            logf("menu: opened on the Games tab (HL_MENU_START=games)");
-        }
-    }
     if ((press[0] || press[6]) && open_now.load() && page == 5) {
         later();
     } else if ((press[0] || press[6]) && open_now.load() && restart_ask()) {
