@@ -1841,6 +1841,40 @@ static void vc_where(HosThread *h, char *out, size_t cap) {
 #endif
 }
 #endif
+#if defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__linux__)
+/* (Claw 20/12) Where the guest thread of that name is now, for nn_vi.c's stall watch: its host instruction pointer (vc_where:
+   HeyListen.exe+<offset>, HeyListen.sym names the lifted function) and its guest lr as of its last call out of lifted code (a
+   thread blocked in a host call, a file's or a wait's, is there); with frames, the guest frame chain from x29 as hos_thread_dump
+   reads it. 0: no thread of that name */
+int hos_thread_where(const char *name, char *out, size_t cap, int frames) {
+    int found = 0;
+    out[0] = 0;
+    AcquireSRWLockShared(&threads_lock);
+    for (int i = 0; i < nthreads && !found; i++) {
+        HosThread *t = threads[i];
+        if (!t->handle || strcmp(t->name, name)) continue;
+        found = 1;
+        char at[200];
+        vc_where(t, at, sizeof at);
+        const Ctx *c = &t->ctx;
+        int n = snprintf(out, cap, "%s (guest lr %#llx)", at[0] ? at : " at ?", (unsigned long long)c->x[30]);
+        if (frames && n > 0 && (size_t)n < cap) {
+            n += snprintf(out + n, cap - n, "; frames");
+            uint64_t fp = c->x[29];
+            for (int k = 0; k < 16 && fp && !(fp & 15) && fp < HOS_GUEST_SPACE && n > 0 && (size_t)n < cap - 24; k++) {
+                MEMORY_BASIC_INFORMATION mbi;
+                if (!VirtualQuery(GP(fp), &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) break;
+                n += snprintf(out + n, cap - n, " %#llx", (unsigned long long)G64(fp + 8));
+                const uint64_t next = G64(fp);
+                if (next <= fp) break;
+                fp = next;
+            }
+        }
+    }
+    ReleaseSRWLockShared(&threads_lock);
+    return found;
+}
+#endif
 static void vc_acquire(HosThread *t) {
     static int64_t esc_better = -1, esc_eq, slice, starve;
     if (esc_better < 0) {

@@ -322,6 +322,79 @@ HLE(_ZN2nn2fs7UnmountEPKc) {
 HLE(_ZN2nn2fs6CommitEPKc) { RET(0); }
 HLE(_ZN2nn2fs26SetPriorityOnCurrentThreadENS0_8PriorityE) {}
 
+/* (Claw 20/12) The file calls' times, to find the game's stops (a save's 17.7 s froze the game on the MSI Claw). HOS_FS_SLOW_MS=<ms>
+   (50 by default; 0: off): every open, read, write, size change, flush or close that took that long is logged with its file and
+   its bytes; and with file work, a line of totals at most every 5 s, game data (the content and other read-only mounts) apart
+   from saves. hos_fs_busy_*: the call in progress (op, guest path, start), read by nn_vi.c's stall watch without a lock: the
+   pointers are to strings that stay (the op names, the handle's path, the guest's own string) */
+volatile const char *hos_fs_busy_op, *hos_fs_busy_what;
+volatile int64_t hos_fs_busy_since;
+static int64_t fs_slow_ns(void) {
+    static int64_t ns = -1;
+    if (ns < 0) ns = (int64_t)((getenv("HOS_FS_SLOW_MS") ? atof(getenv("HOS_FS_SLOW_MS")) : 50.0) * 1e6);
+    return ns;
+}
+static int fs_is_save(const char *g) {
+    return g && (!strncmp(g, "save", 4) || !strncmp(g, "savt", 4) || !strncmp(g, "temp", 4) || !strncmp(g, "cache", 5));
+}
+static int64_t fs_begin(const char *op, const char *what) {
+    const int64_t now = hos_now_ns();
+    hos_fs_busy_op = op, hos_fs_busy_what = what;
+    __atomic_store_n(&hos_fs_busy_since, now, __ATOMIC_RELEASE);
+    return now;
+}
+static void fs_end(const char *op, const char *what, int64_t t0, uint64_t bytes) {
+    const int64_t now = hos_now_ns(), ns = now - t0;
+    __atomic_store_n(&hos_fs_busy_since, 0, __ATOMIC_RELEASE);
+    hos_wn_add(HOS_WN_FILE, ns);
+    const int64_t slow = fs_slow_ns();
+    if (!slow) return;
+    if (ns >= slow) hos_log("fs: slow %s %.1f ms: %s (%llu bytes)", op, ns / 1e6, what ? what : "?", (unsigned long long)bytes);
+    static SRWLOCK lk = SRWLOCK_INIT;
+    static struct { uint64_t calls, bytes; int64_t ns, longest; } k[2];
+    static int64_t since;
+    const int sv = fs_is_save(what);
+    AcquireSRWLockExclusive(&lk);
+    k[sv].calls++, k[sv].bytes += bytes, k[sv].ns += ns;
+    if (ns > k[sv].longest) k[sv].longest = ns;
+    if (!since) since = now;
+    if (now - since >= 5000000000LL) {
+        hos_log("fs: file work over %.1f s: game data %llu calls, %.1f MB, %.1f ms in the calls (longest %.1f); saves %llu calls, %.2f MB, "
+                "%.1f ms (longest %.1f)", (now - since) / 1e9, (unsigned long long)k[0].calls, k[0].bytes / 1048576.0, k[0].ns / 1e6,
+                k[0].longest / 1e6, (unsigned long long)k[1].calls, k[1].bytes / 1048576.0, k[1].ns / 1e6, k[1].longest / 1e6);
+        memset(k, 0, sizeof k), since = now;
+    }
+    ReleaseSRWLockExclusive(&lk);
+}
+/* (Claw 21/12) A streamed sound (Sound/Resource/Stream/*.bwav) is read 128 KB at a time by the audio thread as it plays: one read
+   took 1.29 s during an area's load (500k page faults), and the sound waits for it. Its file is opened for sequential reading (Windows
+   reads ahead) and read whole once on a thread of its own, at most 64 MB, so the later reads find it in memory.
+   HOS_FS_STREAM_PREFETCH=0: as before */
+static DWORD WINAPI fs_prefetch_thread(LPVOID arg) {
+    char *path = (char *)arg;
+    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+    if (h != INVALID_HANDLE_VALUE) {
+        char *buf = (char *)malloc(1 << 20);   /* (only the OS cache keeps what is read) */
+        DWORD got = 0;
+        uint64_t total = 0;
+        while (buf && total < (64ull << 20) && ReadFile(h, buf, 1 << 20, &got, NULL) && got) total += got;
+        free(buf);
+        CloseHandle(h);
+    }
+    free(path);
+    return 0;
+}
+static int fs_is_stream(const char *g) {
+    static int on = -1;
+    if (on < 0) on = !(getenv("HOS_FS_STREAM_PREFETCH") && !atoi(getenv("HOS_FS_STREAM_PREFETCH")));
+    return on && g && strstr(g, "/Stream/") != NULL;
+}
+static void fs_prefetch(const char *path) {
+    char *copy = _strdup(path);
+    HANDLE t = copy ? CreateThread(NULL, 64 * 1024, fs_prefetch_thread, copy, 0, NULL) : NULL;
+    if (t) SetThreadPriority(t, THREAD_PRIORITY_BELOW_NORMAL), CloseHandle(t);
+    else free(copy);
+}
 /* ---- files ---------------------------------------------------------------------------------------------------- */
 int hos_blank_cached_icon(const char *guest, const char *host);   /* (totk_icon_cache.c: TOTK's fused weapon icons) */
 /* HOS_FS_TRACE=1: every file opened (or not found) is logged */
@@ -398,11 +471,13 @@ HLE(_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci) {
             }
         }
     }
-    const int64_t fs0 = hos_now_ns();
+    const int64_t fs0 = fs_begin("open", g);
+    const int stream = !want_write && fs_is_stream(g);
     HANDLE h = fs_hidden(g, want_write) ? INVALID_HANDLE_VALUE
              : CreateFileA(path, GENERIC_READ | (want_write ? GENERIC_WRITE : 0), FILE_SHARE_READ | FILE_SHARE_WRITE,
-                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    hos_wn_add(HOS_WN_FILE, hos_now_ns() - fs0);
+                           NULL, OPEN_EXISTING, stream ? FILE_FLAG_SEQUENTIAL_SCAN : FILE_ATTRIBUTE_NORMAL, NULL);
+    fs_end("open", g, fs0, 0);
+    if (stream && h != INVALID_HANDLE_VALUE) fs_prefetch(path);
     if (away) hos_vcore_back();
     if (h == INVALID_HANDLE_VALUE) {
         if (hos_trace || fs_trace()) hos_log("fs: OpenFile(%s): not found", g);
@@ -436,7 +511,7 @@ static uint64_t read_at(Ctx *c, uint64_t id, int64_t off, uint64_t buf, uint64_t
     /* (the kernel writes it: with HOS_LAZY_COMMIT, pages the game has not touched yet may be only reserved) */
     if (hos_lazy_commit()) hos_commit(buf, size);
     const int away = hos_vcore_away();   /* (as OpenFile: no core held through the read) */
-    const int64_t fs0 = hos_now_ns();
+    const int64_t fs0 = fs_begin("read", fh->path);
     while (done < size) {
         OVERLAPPED ov = {0};
         int64_t o = off + (int64_t)done;
@@ -446,7 +521,7 @@ static uint64_t read_at(Ctx *c, uint64_t id, int64_t off, uint64_t buf, uint64_t
         if (!ReadFile(fh->h, GP(buf + done), chunk, &got, &ov) || !got) break;
         done += got;
     }
-    hos_wn_add(HOS_WN_FILE, hos_now_ns() - fs0);
+    fs_end("read", fh->path, fs0, done);
     if (away) hos_vcore_back();
     HOS_WRITTEN(GP(buf), (size_t)done);   /* (into guest memory: the GPU may read it) */
     {   /* HOS_FS_WATCH=<lo hex>:<hi hex> (debugging): reads into that guest range, with the file */
@@ -493,9 +568,9 @@ HLE(_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE) {
     DWORD put = 0;
     if (hos_lazy_commit()) hos_commit(ARG(2), ARG(3));   /* (the kernel reads it: HOS_LAZY_COMMIT may have left it reserved) */
     const int away = hos_vcore_away();   /* (as the reads: a write can wait for the disk, the dirty pages' writeback) */
-    const int64_t fs0 = hos_now_ns();
+    const int64_t fs0 = fs_begin("write", fh->path);
     WriteFile(fh->h, GP(ARG(2)), (DWORD)ARG(3), &put, &ov);
-    hos_wn_add(HOS_WN_FILE, hos_now_ns() - fs0);
+    fs_end("write", fh->path, fs0, put);
     if (away) hos_vcore_back();
     RET(put == ARG(3) ? 0 : 0x2EE202);
 }
@@ -504,8 +579,10 @@ HLE(_ZN2nn2fs11SetFileSizeENS0_10FileHandleEl) {
     LARGE_INTEGER sz;
     sz.QuadPart = (LONGLONG)ARG(1);
     const int away = hos_vcore_away();   /* (STUT3: a size change allocates on the disk, as a write) */
+    const int64_t fs0 = fs_begin("size", fh->path);
     SetFilePointerEx(fh->h, sz, NULL, FILE_BEGIN);
     SetEndOfFile(fh->h);
+    fs_end("size", fh->path, fs0, (uint64_t)sz.QuadPart);
     if (away) hos_vcore_back();
     RET(0);
 }
@@ -514,9 +591,9 @@ HLE(_ZN2nn2fs11SetFileSizeENS0_10FileHandleEl) {
 HLE(_ZN2nn2fs9FlushFileENS0_10FileHandleE) {
     Handle *fh = get_handle(c, ARG(0));
     const int away = hos_vcore_away();
-    const int64_t fs0 = hos_now_ns();
+    const int64_t fs0 = fs_begin("flush", fh->path);
     FlushFileBuffers(fh->h);
-    hos_wn_add(HOS_WN_FILE, hos_now_ns() - fs0);
+    fs_end("flush", fh->path, fs0, 0);
     if (away) hos_vcore_back();
     RET(0);
 }
@@ -526,9 +603,9 @@ HLE(_ZN2nn2fs9FlushFileENS0_10FileHandleE) {
 HLE(_ZN2nn2fs9CloseFileENS0_10FileHandleE) {
     Handle *fh = get_handle(c, ARG(0));
     const int away = hos_vcore_away();
-    const int64_t fs0 = hos_now_ns();
+    const int64_t fs0 = fs_begin("close", fh->path);
     CloseHandle(fh->h);
-    hos_wn_add(HOS_WN_FILE, hos_now_ns() - fs0);
+    fs_end("close", fh->path, fs0, 0);
     if (away) hos_vcore_back();
     free_handle(ARG(0));
     free(fh);

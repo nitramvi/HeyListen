@@ -850,6 +850,13 @@ bool perf_local() {
     return local;
 }
 
+/// (Claw 20/12) HL_HITCH_LOG with HOS_PERF_REPORT=1 and the Send performance statistics row off: the hitch lines alone, in the
+/// log. The frames are measured for the line only: no summary is kept, nothing is written to perf_pending, nothing is sent
+bool hitch_local() {
+    static const bool on = perf_local() && (hitch_log_cfg().abs_ms > 0 || hitch_log_cfg().rel_ms > 0);
+    return on;
+}
+
 /// Whether the summary should be measured now: the row is on and the build has an address (or HOS_PERF_REPORT: local).
 /// Read once
 bool wanted() {
@@ -911,7 +918,7 @@ void perf_frame_shown() {
             std::lock_guard lk(mu);
             follow_row();
         }
-        if (!perf_measure.load(std::memory_order_relaxed)) {
+        if (!perf_measure.load(std::memory_order_relaxed) && !hitch_local()) {
             if (profile_running()) {   // (HL_PROFILE_LOCAL alone: the profile's own frame feed)
                 std::lock_guard lk(mu);
                 profile_local_frame(clock_ns());
@@ -1021,13 +1028,14 @@ void perf_frame_shown() {
     }
     f.ms = (float)((now - before) / 1e6);
     if ((calls.fetch_add(1, std::memory_order_relaxed) & 63) == 0) follow_row();
-    if (!perf_measure.load(std::memory_order_relaxed)) return;
-    if (!current || since_map >= kMapEvery) {
+    const bool summaries = perf_measure.load(std::memory_order_relaxed);   /* (off with hitch_local: the hitch line only) */
+    if (!summaries && !hitch_local()) return;
+    if (summaries && (!current || since_map >= kMapEvery)) {
         // (a 17th map in one period: that summary now, with the 16 it has, then the new map in the next)
         if (where_now()) summarize(false), since_summary = 0, where_now();
         since_map = 0;
     }
-    {   // (v0.4.4: the memory record's period: the faults and trims of each frame, the system's free RAM and commit about once a second)
+    if (summaries) {   // (v0.4.4: the memory record's period: the faults and trims of each frame, the system's free RAM and commit about once a second)
         mem_period.faults += w.faults;
         if (w.ws_drop_mb >= pr::kTrimMb) mem_period.ws_trims++;
         if (now >= mem_period.next_sample_ns) {
@@ -1060,7 +1068,7 @@ void perf_frame_shown() {
     const bool load_now = perf_parts::loading.load(std::memory_order_relaxed) != 0;
     const bool loading = load_now || load_last || map_switched;
     load_last = load_now, map_switched = false;
-    pr::add_frame(*current, f, w, target, last_ms, usual, loading, &recent_hitches, now / 1000000);
+    if (summaries) pr::add_frame(*current, f, w, target, last_ms, usual, loading, &recent_hitches, now / 1000000);
     // (STUT3) the renderer's waits of this frame, taken each frame so that a hitch line holds its own frame's
     double wt_slot = 0, wt_done = 0, wt_ring = 0, wt_value = 0, wt_idle = 0;
     int wt_ahead = -1;
@@ -1079,8 +1087,9 @@ void perf_frame_shown() {
              w.ws_drop_mb, pr::os_wait_kind(w).c_str(), w.readback_which.empty() ? "-" : w.readback_which.c_str(), wt_slot, wt_ahead, wt_done,
              wt_ring, wt_value, wt_idle);
     }
-    profile_feed(profile_host_map, f.ms, pr::is_hitch(f.ms, std::max(target, usual)));
     last_ms = f.ms;
+    if (!summaries) return;
+    profile_feed(profile_host_map, f.ms, pr::is_hitch(f.ms, std::max(target, usual)));
     since_map += f.ms / 1000.0, since_summary += f.ms / 1000.0;
     if (since_summary >= period) summarize(false), since_summary = 0;
 }

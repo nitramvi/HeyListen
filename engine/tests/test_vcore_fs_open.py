@@ -78,6 +78,12 @@ static int64_t hos_now_ns(void) { return 0; }
 enum { HOS_WN_LOCK, HOS_WN_SLEEP, HOS_WN_VCORE, HOS_WN_FILE, HOS_WN_KINDS };
 static _Thread_local int64_t hos_wn_ns[HOS_WN_KINDS];
 static void hos_wn_add(int kind, int64_t ns) { if (ns > 0) hos_wn_ns[kind] += ns; }
+/* ((heylisten-arc) nn_fs.c's file-call timing: fs_end adds the wait as hos_wn_add did) */
+static int64_t fs_begin(const char *op, const char *what) { (void)op, (void)what; return hos_now_ns(); }
+static void fs_end(const char *op, const char *what, int64_t t0, uint64_t bytes) { (void)op, (void)what, (void)bytes; hos_wn_add(HOS_WN_FILE, hos_now_ns() - t0); }
+static int fs_is_stream(const char *g) { (void)g; return 0; }
+static void fs_prefetch(const char *path) { (void)path; }
+#define FILE_FLAG_SEQUENTIAL_SCAN 0x08000000
 
 static int held, takes;
 int hos_vcore_away(void) { if (!held) return 0; held = 0; return 1; }

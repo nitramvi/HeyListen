@@ -44,8 +44,8 @@ typedef struct { uint64_t x[32]; } Ctx;
 #define ARG(n) (c->x[n])
 #define RET(v) (c->x[0] = (uint64_t)(v))
 #define GP(a) ((void *)(uintptr_t)(a))
-typedef struct { HANDLE h; } Handle;
-static Handle file = {(HANDLE)1};
+typedef struct { HANDLE h; const char *path; } Handle;
+static Handle file = {(HANDLE)1, "save:/x"};
 static Handle *get_handle(Ctx *c, uint64_t id) { (void)c, (void)id; return &file; }
 static int hos_lazy_commit(void) { return 0; }
 static void hos_commit(uint64_t a, uint64_t n) { (void)a, (void)n; }
@@ -55,6 +55,9 @@ static int64_t hos_now_ns(void) { return 0; }
 enum { HOS_WN_LOCK, HOS_WN_SLEEP, HOS_WN_VCORE, HOS_WN_FILE, HOS_WN_KINDS };
 static _Thread_local int64_t hos_wn_ns[HOS_WN_KINDS];
 static void hos_wn_add(int kind, int64_t ns) { if (ns > 0) hos_wn_ns[kind] += ns; }
+/* ((heylisten-arc) nn_fs.c's file-call timing: fs_end adds the wait as hos_wn_add did) */
+static int64_t fs_begin(const char *op, const char *what) { (void)op, (void)what; return hos_now_ns(); }
+static void fs_end(const char *op, const char *what, int64_t t0, uint64_t bytes) { (void)op, (void)what, (void)bytes; hos_wn_add(HOS_WN_FILE, hos_now_ns() - t0); }
 
 int hos_vcore_away(void) { if (!held) return 0; held = 0; return 1; }
 void hos_vcore_back(void) { if (!held) held = 1, takes++; }
