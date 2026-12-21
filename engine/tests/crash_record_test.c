@@ -173,7 +173,6 @@ int rx_save_caches_at_exit(unsigned budget_ms) { (void)budget_ms; return 0; }   
 long hos_log_dropped_total(void) { return 0; }   /* (host/hos_thread.c: the log lines a full queue left out) */
 static int relaunch_asked = 1;
 static void relaunch(void) { assert(marker == NO_FILE && !ready); }
-static int launch_next(void) { return 0; }   /* ((heylisten-arc) the Games tab's next game: none here) */
 /* WINDOW_EXIT */
 static int game_argc;
 static char **game_argv;

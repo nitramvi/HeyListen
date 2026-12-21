@@ -2364,13 +2364,6 @@ static int game_main(int argc, char **argv) {
     }
     if (getenv("HOS_TRACE")) hos_trace = 1;
     if (!hos_user_dir) hos_user_dir = "user";
-    /* ((heylisten-arc) the saves' folder this run uses, for the Insert menu's Games tab (gpu/vk/gamesmenu.cpp: its backups).
-       In the process's own environment only: hos_relaunch.c takes it away before it starts another game) */
-#ifdef _WIN32
-    SetEnvironmentVariableA("HL_USER_DIR_NOW", hos_user_dir);
-#else
-    setenv("HL_USER_DIR_NOW", hos_user_dir, 1);
-#endif
     recover_writes();   /* (what a write of a setting that a kill cut left: before anything reads the settings) */
     CreateDirectoryA(hos_user_dir, NULL);
     if (!reserve_guest()) {

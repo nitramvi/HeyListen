@@ -40,7 +40,6 @@
 #include "perf_parts.h"   // (the host's pushes at each present: the frame's pacing sleep, a map loading)
 #include "vk_menu_hit.h"
 #include "modmenu.h"   // (the Mods tab: its state, and the helper process it talks to the mod manager through)
-#include "gamesmenu.h"   // ((heylisten-arc) the Games tab: the games of recomps.ini, the saves' backups, hookshot_env.txt's switches)
 #include "vk_draw.h"   // (pipeline_cache_save: Restart now keeps what was built)
 #include "oot_cheat_items.h"
 #include "vk_progress.h"   // (StartupView, version_text: the start-up screen)
@@ -84,8 +83,7 @@ enum MenuTab {
     TAB_CONTROLS = 2,
     TAB_DEBUG = 3,   // (the OoT debug tools of #785, a tab of their own)
     TAB_MODS = 4,    // (the mod manager: installed mods and GameBanana's library, gpu/vk/modmenu.h)
-    TAB_GAMES = 5,   // ((heylisten-arc) the games, the saves and this game's switches: gpu/vk/gamesmenu.h)
-    TAB_COUNT = 6,
+    TAB_COUNT = 5,
     TAB_MOTION = TAB_COUNT    // (hookshot: not a tab of the strip, the Motion page that the Controls tab's Motion row
                               // opens: one past the strip's tabs, so a tab added before TAB_COUNT moves it along)
 };
@@ -2315,14 +2313,13 @@ std::string restart_line(ui::Ctx& c, float px, float width) {
 }
 
 #include "vk_menu_mods.h"   // (the Mods tab's page: draw_mods_page)
-#include "vk_menu_games.h"   // ((heylisten-arc) the Games tab's page: draw_games_page)
 
 void draw_options(ui::Ctx& c) {
     const float s = c.s, hh = banner_h(c);
     ui::banner(c, hh);
     // the tabs in the banner: dark ink on the tan, the shown one light on a dark inset; the tab keys at their ends (a click there
     // is the previous or the next tab)
-    const char* const tab_titles[TAB_COUNT] = {"Graphics", "Gameplay", "Controls", "Debug", "Mods", "Games"};
+    const char* const tab_titles[TAB_COUNT] = {"Graphics", "Gameplay", "Controls", "Debug", "Mods"};
     float tw[TAB_COUNT], total = 0;
     for (int i = 0; i < TAB_COUNT; i++) tw[i] = ui::size_of(c.f.heading, 23 * s, tab_titles[i]).x + 56 * s, total += tw[i];
     float x = (c.w - total) * 0.5f;
@@ -2357,10 +2354,6 @@ void draw_options(ui::Ctx& c) {
     }
     if (cur_tab == TAB_MODS) {   // (its own page: no rows of the table)
         draw_mods_page(c, hh);
-        return;
-    }
-    if (cur_tab == TAB_GAMES) {   // ((heylisten-arc) likewise)
-        draw_games_page(c, hh);
         return;
     }
     // the rows, in the column; the help beside it
@@ -3443,7 +3436,6 @@ void menu_tick() {
     // (the Mods tab's search field has the keyboard: Q and E are letters there, Tab and the pad's shoulders still change the tab)
     const bool mods_typing = open_now.load() && cur_tab == TAB_MODS && modmenu::typing();
     modmenu::Keys mods_keys;
-    gamesmenu::Keys games_keys;   // ((heylisten-arc) the Games tab's)
     if (mods_typing) {
         if (press[10]) mods_keys.typed += 'q';
         if (press[11]) mods_keys.typed += 'e';
@@ -3720,9 +3712,6 @@ void menu_tick() {
             } else if (hit.part == menu_hit::kMods && cur_tab == TAB_MODS && moved && !(ptr.pressed & HOS_MOUSE_LEFT)) {
                 modmenu::point(hit.index, hit.side);
                 changed = true;
-            } else if (hit.part == menu_hit::kGames && cur_tab == TAB_GAMES && moved && !(ptr.pressed & HOS_MOUSE_LEFT)) {
-                gamesmenu::point(hit.index);
-                changed = true;
             }
             if ((ptr.pressed & HOS_MOUSE_LEFT) && drag_row < 0) {
                 if (hit.part == menu_hit::kTabPrev) tab_left = true;
@@ -3731,11 +3720,6 @@ void menu_tick() {
                 else if (hit.part == menu_hit::kMods && cur_tab == TAB_MODS) {   // (a cell of the Mods page: chosen, then pressed)
                     modmenu::point(hit.index, hit.side);
                     mods_keys.confirm = true;
-                    changed = true;
-                }
-                else if (hit.part == menu_hit::kGames && cur_tab == TAB_GAMES) {   // ((heylisten-arc) a line of the Games page: chosen, then pressed)
-                    gamesmenu::point(hit.index);
-                    games_keys.confirm = true;
                     changed = true;
                 }
                 else if (hit.part == menu_hit::kSlider) {
@@ -3759,7 +3743,6 @@ void menu_tick() {
             if (ptr.wheel && drag_row < 0) wheel_rows[cur_tab] += ptr.wheel, changed = true;
         }
         if (press[5] && cur_tab == TAB_MODS && modmenu::consumes_back()) mods_keys.back = true, press[5] = false, changed = true;   // (a question or a job of the Mods tab takes Esc)
-        if (press[5] && cur_tab == TAB_GAMES && gamesmenu::app().confirm >= 0) games_keys.back = true, press[5] = false, changed = true;   // ((heylisten-arc) a second press waited for: cancelled)
         if (press[5] && cur_tab == TAB_MOTION) cur_tab = TAB_CONTROLS, press[5] = false, changed = true;   // (back)
         if (press[5] && pending) pending = nullptr, changed = true;   // (a Restart or Quit waiting for its second press: cancelled)
         else if (press[5] && cur_tab == TAB_MOTION) cur_tab = TAB_CONTROLS, press[5] = false, changed = true;   // (back)
@@ -3783,36 +3766,6 @@ void menu_tick() {
             if (modmenu::tick(prof_now()) || (got & modmenu::kChanged)) changed = true;
             if (got & modmenu::kBackUsed) open_now = true;   // (the question or the job, not the menu, took the Esc)
             else if (press[5]) open_now = false;
-        } else if (cur_tab == TAB_GAMES) {   // ((heylisten-arc) the Games tab: read again each time it is shown, then its own keys)
-            static long long games_seen = 0;   // (the last tick on this tab: a gap means the tab, or the menu, was left since)
-            const long long games_now = prof_now();
-            const bool games_fresh = games_now - games_seen > 300000000ll;
-            games_seen = games_now;
-            if (games_fresh) {
-                std::string dir = ini_path();
-                dir.resize(dir.find_last_of("\\/"));
-                gamesmenu::shown(dir);
-            }
-            games_keys.up = press[1], games_keys.down = press[2], games_keys.left = press[3], games_keys.right = press[4];
-            games_keys.confirm |= press[7];
-            const gamesmenu::Outcome got = gamesmenu::input(games_keys);
-            if (got.changed) changed = true;
-            if (got.action != gamesmenu::A_NONE) {   // (as Restart and Quit: everything saved first, the pipeline cache too)
-                save();
-                pipeline_cache_save_within(kRestartSaveMs);
-                open_now = false, changed = true;
-                if (got.action == gamesmenu::A_LAUNCH) {
-                    // (host/hos_relaunch.c starts it once this process has closed: never two games in memory at once)
-                    logf("menu: games: closing to start %s (%s)", got.launch.name.c_str(), got.launch.program.c_str());
-                    games_env("HL_LAUNCH_NEXT", got.launch.program.c_str());
-                    games_env("HL_LAUNCH_ARGS", got.launch.args.empty() ? nullptr : got.launch.args.c_str());
-                    games_env("HL_LAUNCH_DIR", got.launch.dir.empty() ? nullptr : got.launch.dir.c_str());
-                    if (const HWND window = app_window()) PostMessageA(window, WM_CLOSE, 0, 0);
-                } else {
-                    logf("menu: games: restart");
-                    if (const HWND window = app_window()) PostMessageA(window, WM_APP + 9, 0, 0);
-                }
-            }
         } else {
         const int tab_count = tab_row_count(cur_tab);
         int& selected = tab_selected[cur_tab];

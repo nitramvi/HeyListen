@@ -13,9 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
-#ifdef _WIN32
-#include <shellapi.h>   /* ((heylisten-arc) ShellExecuteA: launch_next) */
-#endif
 
 static volatile LONG relaunch_asked;
 
@@ -87,56 +84,6 @@ static void relaunch(void) {
 }
 #endif
 
-/* ((heylisten-arc) the Insert menu's Games tab, gpu/vk/vk_menu.cpp: the game it chose to start next, in this process's
-   environment (HL_LAUNCH_NEXT, the program: an .exe or anything Windows opens, a .bat or a shortcut; HL_LAUNCH_ARGS, its
-   arguments; HL_LAUNCH_DIR, the folder it starts in, the program's own by default). Started here, at the very end, once this
-   game's caches are saved, and this process exits right after: two games never share the memory for long. The variables
-   are taken away first, so the game started does not inherit them, nor this run's saves folder) */
-static int launch_next(void) {
-#ifdef _WIN32
-    char prog[MAX_PATH * 4], args[4096], dir[MAX_PATH * 4];
-    const DWORD np = GetEnvironmentVariableA("HL_LAUNCH_NEXT", prog, sizeof prog);
-    if (!np || np >= sizeof prog) return 0;
-    const DWORD na = GetEnvironmentVariableA("HL_LAUNCH_ARGS", args, sizeof args);
-    if (na >= sizeof args) args[0] = 0;
-    else if (!na) args[0] = 0;
-    DWORD nd = GetEnvironmentVariableA("HL_LAUNCH_DIR", dir, sizeof dir);
-    if (!nd || nd >= sizeof dir) {   /* (the program's own folder) */
-        snprintf(dir, sizeof dir, "%s", prog);
-        char *slash = strrchr(dir, 92), *fwd = strrchr(dir, 47);
-        if (fwd > slash) slash = fwd;
-        if (slash) *slash = 0;
-        else dir[0] = 0;
-    }
-    SetEnvironmentVariableA("HL_LAUNCH_NEXT", NULL);
-    SetEnvironmentVariableA("HL_LAUNCH_ARGS", NULL);
-    SetEnvironmentVariableA("HL_LAUNCH_DIR", NULL);
-    SetEnvironmentVariableA("HL_USER_DIR_NOW", NULL);
-    SetEnvironmentVariableA("HOS_RESTART_OF", NULL);
-    /* (the code page is UTF-8, nx2/win_manifest.py: the A function takes the paths as they are) */
-    const HINSTANCE r = ShellExecuteA(NULL, "open", prog, args[0] ? args : NULL, dir[0] ? dir : NULL, SW_SHOWNORMAL);
-    if ((INT_PTR)r <= 32) {
-        hos_log("games: %s could not be started (ShellExecute %d): the game only exits", prog, (int)(INT_PTR)r);
-        hos_log_flush();
-        return 0;
-    }
-    hos_log("games: started %s", prog);
-    hos_log_flush();
-    return 1;
-#else
-    const char *prog = getenv("HL_LAUNCH_NEXT");
-    if (!prog || !*prog) return 0;
-    char cmd[8192];
-    const char *args = getenv("HL_LAUNCH_ARGS"), *dir = getenv("HL_LAUNCH_DIR");
-    snprintf(cmd, sizeof cmd, "%s%s%s%s\"%s\" %s &", dir && *dir ? "cd \"" : "", dir && *dir ? dir : "", dir && *dir ? "\" && " : "",
-             "exec ", prog, args ? args : "");
-    unsetenv("HL_LAUNCH_NEXT"), unsetenv("HL_LAUNCH_ARGS"), unsetenv("HL_LAUNCH_DIR"), unsetenv("HL_USER_DIR_NOW");
-    hos_log("games: starting %s", prog);
-    hos_log_flush();
-    return system(cmd) == 0;
-#endif
-}
-
 /* The window was closed (host/display.c's WM_CLOSE, host/posix/display_sdl.c's quit): the game exits, and starts again
    first when the menu asked for it */
 void hos_window_closed_exit(void) {
@@ -150,6 +97,5 @@ void hos_window_closed_exit(void) {
     void hos_crash_clean_end(void);
     hos_crash_clean_end();
     if (again) relaunch();
-    else launch_next();
     ExitProcess(0);
 }
