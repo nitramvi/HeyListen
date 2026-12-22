@@ -64,7 +64,7 @@ def main():
     loop = block(replay, "void replay(VkCommandBuffer& cmd, NvnState& s, const uint8_t* p, const uint8_t* end")
     order("replay", loop, ["if (!dry && !worker && part_end_wanted &&", "h.op == NOP_DRAW || h.op == NOP_DRAW_IDX || h.op == NOP_DRAW_INDIRECT",
                            "s.render_enabled && !s.raster_discard)", "split_part(cmd);", "switch (h.op) {"])
-    head = loop[: loop.index("switch (h.op) {")]
+    head = loop[: loop.index("if (dry && par_point_due &&")]   # (the serial parts' cut; the segments' place comes after it)
     for op in ("NOP_DRAW_MESH", "NOP_DISPATCH"):
         if op in head[head.index("part_end_wanted") :]:
             raise SystemExit("replay() ends a part before a " + op + ": a part would begin with it")
@@ -73,7 +73,7 @@ def main():
     seg = block(replay, "int seg_begins_at_draw() {")
     need("seg_begins_at_draw", seg, ['getenv("RX_VK_SEG_BEFORE_DRAW")', "part_ends_before_draw()"])
     order("replay", loop, ["if (dry) par_point_due = false;", "if (dry && par_point_due &&",
-                           "h.op == NOP_DRAW || h.op == NOP_DRAW_IDX || h.op == NOP_DRAW_INDIRECT",
+                           "seg_begins_at_draw() == 2 ? h.op == NOP_DRAW_MESH : h.op == NOP_DRAW || h.op == NOP_DRAW_IDX || h.op == NOP_DRAW_INDIRECT",
                            "s.render_enabled && !s.raster_discard)", "par_point_due = false, par_point_keep(s, p);", "switch (h.op) {",
                            "if (seg_begins_at_draw()) par_point_due = true;", "else par_point_keep(s, p + h.size);"])
 
