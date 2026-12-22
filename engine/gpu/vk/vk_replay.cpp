@@ -2361,6 +2361,8 @@ void log_stage_bind(uint32_t op, int stage) {
 
 void maybe_split(VkCommandBuffer& cmd);
 bool part_ends_before_draw();   // (below; ORDER2 asks for a part's end too)
+bool seg_begins_at_draw();      // (below: the same rule for a parallel replay's segments)
+bool par_point_due = false;     // (a dry pass: the work count passed a point's place, kept at the next plain draw: seg_begins_at_draw)
 // (longshot #443) A part's end that waits for the next plain draw (maybe_split, split_part): see part_ends_before_draw
 void split_part(VkCommandBuffer& cmd);
 bool part_end_wanted = false;
@@ -2907,11 +2909,26 @@ void drawcap_frame_end(int64_t present) {
              (long long)missing, (long long)extra, (long long)different, (long long)pass_diff);
 }
 
+/// (the dry pass) a place where a segment may begin: at, the state there and the counts of what came before it
+void par_point_keep(const NvnState& s, const uint8_t* at) {
+    // (the early path takes one point a boundary, the first at or after its planned place: a point none takes was a
+    // copy of the whole state, 58 of them a big command buffer, the vector growing by moves of the same)
+    if (seg_early_hook && dry_wanted_only() && !seg_early_hook->wants(dry_work, at)) return;   // (not a boundary)
+    const auto dryrb_c0 = dryrb_on() ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};   // (WP3 step 5: the copy's time)
+    par_points.push_back({at, s, ub_end(), par_conds.size(), dry_work});
+    if (seg_early_hook) seg_early_hook->on_point(par_points.back());   // (TICK-056, RX_VK_SEG_EARLY)
+    if (dryrb_on()) {   // (WP3 step 5; the copy's time is the push_back's, the hook's own is in it)
+        dryrb_copy_ns.fetch_add((int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - dryrb_c0).count(), std::memory_order_relaxed);
+        dryrb_copies.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
 void replay(VkCommandBuffer& cmd, NvnState& s, const uint8_t* p, const uint8_t* end = nullptr) {
     const Mode mode = rmode;
     const bool dry = mode == Mode::Dry, worker = mode == Mode::Worker;
     OpTimer op_timer(dry, worker);
     DrawcapListWalk list_walk;   // (WP3 step 4: unused unless RX_VK_DRAW_CAPTURE_LISTS=1)
+    if (dry) par_point_due = false;   // (one asked for by an earlier dry pass that met no plain draw after it)
     if (!dry) mesh_rescan_at = nullptr, mesh_conv_batch(cmd, nullptr, 0);   // (RX_VK_MESH_CONV=2: no batch or rescan carries over from another stretch)
     for (;;) {
         if (p == end) return;
@@ -2929,6 +2946,10 @@ void replay(VkCommandBuffer& cmd, NvnState& s, const uint8_t* p, const uint8_t* 
         if (!dry && !worker && part_end_wanted && (h.op == NOP_DRAW || h.op == NOP_DRAW_IDX || h.op == NOP_DRAW_INDIRECT) &&
             s.render_enabled && !s.raster_discard)
             split_part(cmd);
+        // (and the dry pass's point, where a parallel replay's segment may begin: seg_begins_at_draw)
+        if (dry && par_point_due && (h.op == NOP_DRAW || h.op == NOP_DRAW_IDX || h.op == NOP_DRAW_INDIRECT) &&
+            s.render_enabled && !s.raster_discard)
+            par_point_due = false, par_point_keep(s, p);
         if (!worker && ubo_check_on()) ubo_check_refs(h.op, a, avail);
         switch (h.op) {
         case NOP_END: return;
@@ -3591,19 +3612,8 @@ void replay(VkCommandBuffer& cmd, NvnState& s, const uint8_t* p, const uint8_t* 
                     st_lean_left++;   // (TICK-061: a point no boundary can be at, RX_VK_DRY_LEAN: its state not copied)
                 } else if (dry_work % point_every == 0) {
                     if (lean_points) st_lean_kept++;
-                    // (the early path takes one point a boundary, the first at or after its planned place: a point none takes was a
-                    // copy of the whole state, 58 of them a big command buffer, the vector growing by moves of the same)
-                    if (seg_early_hook && dry_wanted_only() && !seg_early_hook->wants(dry_work, p + h.size)) {
-                        // (not a boundary)
-                    } else {
-                        const auto dryrb_c0 = dryrb_on() ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};   // (WP3 step 5: the copy's time)
-                        par_points.push_back({p + h.size, s, ub_end(), par_conds.size(), dry_work});
-                        if (seg_early_hook) seg_early_hook->on_point(par_points.back());   // (TICK-056, RX_VK_SEG_EARLY)
-                        if (dryrb_on()) {   // (WP3 step 5; the copy's time is the push_back's, the hook's own is in it)
-                            dryrb_copy_ns.fetch_add((int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - dryrb_c0).count(), std::memory_order_relaxed);
-                            dryrb_copies.fetch_add(1, std::memory_order_relaxed);
-                        }
-                    }
+                    if (seg_begins_at_draw()) par_point_due = true;   // (kept right before the next plain draw, above)
+                    else par_point_keep(s, p + h.size);
                 }
                 if (dry_work == presync_kick_at) presync_early_start();   // (TICK-056: a command buffer big enough to be cut, likely)
                 dryrb_part(3);
@@ -3719,6 +3729,22 @@ bool part_ends_before_draw() {
     static const bool on = [] {
         const char* e = getenv("RX_VK_SPLIT_BEFORE_DRAW");
         return e ? atoi(e) != 0 : dev.props.vendorID == 0x8086;
+    }();
+    return on;
+}
+
+/// (arc) The same rule for a parallel replay's segments: each is a command buffer of its own, and the dry pass kept its points (where
+/// a segment may begin) after every 32nd draw or dispatch whatever followed, so one could begin with the depth pre-pass's mesh draws:
+/// what #443 found the driver to draw wrong, and part_ends_before_draw only guards the serial replay's parts. On an Arc 140V (the
+/// parallel replay on by default there): white blocks over the trees and the ground for one frame while the camera turns. With it a
+/// point is kept right before the next plain draw that will be recorded. On where part_ends_before_draw is (Intel);
+/// RX_VK_SEG_BEFORE_DRAW=0: after every 32nd, as before, =1: on any GPU
+bool seg_begins_at_draw() {
+    static const bool on = [] {
+        const char* e = getenv("RX_VK_SEG_BEFORE_DRAW");
+        const bool v = e ? atoi(e) != 0 : part_ends_before_draw();
+        logf("vk: a parallel replay's segments begin %s (RX_VK_SEG_BEFORE_DRAW)", v ? "at a plain draw only" : "at any draw or dispatch");
+        return v;
     }();
     return on;
 }
@@ -5093,6 +5119,7 @@ void dryrb_compare(const uint8_t* h, const uint8_t* stop, size_t ub0, size_t con
     int64_t bad_count = work != total, bad_pt = 0, bad_pt_ub = 0, bad_pt_cond = 0, bad_ub = 0, bad_cond = 0;
     std::string first;
     for (const ParPoint& q : par_points) {
+        if (seg_begins_at_draw()) break;   // (its points come after the updates and conditions before the next plain draw: not the walk's)
         if (q.work < 1 || q.work > work || q.p != ends[(size_t)q.work - 1]) {
             bad_pt++;
             if (first.empty()) first = "point at work " + std::to_string((long long)q.work) + " of " + std::to_string((long long)work) + " is not the header walk's";
