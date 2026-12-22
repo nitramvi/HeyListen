@@ -2361,7 +2361,7 @@ void log_stage_bind(uint32_t op, int stage) {
 
 void maybe_split(VkCommandBuffer& cmd);
 bool part_ends_before_draw();   // (below; ORDER2 asks for a part's end too)
-bool seg_begins_at_draw();      // (below: the same rule for a parallel replay's segments)
+int seg_begins_at_draw();       // (below: the same rule for a parallel replay's segments)
 bool par_point_due = false;     // (a dry pass: the work count passed a point's place, kept at the next plain draw: seg_begins_at_draw)
 // (longshot #443) A part's end that waits for the next plain draw (maybe_split, split_part): see part_ends_before_draw
 void split_part(VkCommandBuffer& cmd);
@@ -2947,7 +2947,8 @@ void replay(VkCommandBuffer& cmd, NvnState& s, const uint8_t* p, const uint8_t* 
             s.render_enabled && !s.raster_discard)
             split_part(cmd);
         // (and the dry pass's point, where a parallel replay's segment may begin: seg_begins_at_draw)
-        if (dry && par_point_due && (h.op == NOP_DRAW || h.op == NOP_DRAW_IDX || h.op == NOP_DRAW_INDIRECT) &&
+        if (dry && par_point_due &&
+            (seg_begins_at_draw() == 2 ? h.op == NOP_DRAW_MESH : h.op == NOP_DRAW || h.op == NOP_DRAW_IDX || h.op == NOP_DRAW_INDIRECT) &&
             s.render_enabled && !s.raster_discard)
             par_point_due = false, par_point_keep(s, p);
         if (!worker && ubo_check_on()) ubo_check_refs(h.op, a, avail);
@@ -3737,16 +3738,18 @@ bool part_ends_before_draw() {
 /// a segment may begin) after every 32nd draw or dispatch whatever followed, so one could begin with the depth pre-pass's mesh draws:
 /// what #443 found the driver to draw wrong, and part_ends_before_draw only guards the serial replay's parts. On an Arc 140V (the
 /// parallel replay on by default there): white blocks over the trees and the ground for one frame while the camera turns. With it a
-/// point is kept right before the next plain draw that will be recorded. On where part_ends_before_draw is (Intel);
-/// RX_VK_SEG_BEFORE_DRAW=0: after every 32nd, as before, =1: on any GPU
-bool seg_begins_at_draw() {
-    static const bool on = [] {
+/// point is kept right before the next plain draw that will be recorded. 1 where part_ends_before_draw is on (Intel);
+/// RX_VK_SEG_BEFORE_DRAW=0: after every 32nd, as before, =1: on any GPU, =2 (diagnosis): right before a mesh draw only, the case the
+/// driver draws wrong, to see the fault often
+int seg_begins_at_draw() {
+    static const int mode = [] {
         const char* e = getenv("RX_VK_SEG_BEFORE_DRAW");
-        const bool v = e ? atoi(e) != 0 : part_ends_before_draw();
-        logf("vk: a parallel replay's segments begin %s (RX_VK_SEG_BEFORE_DRAW)", v ? "at a plain draw only" : "at any draw or dispatch");
+        const int v = e ? std::clamp(atoi(e), 0, 2) : part_ends_before_draw() ? 1 : 0;
+        logf("vk: a parallel replay's segments begin %s (RX_VK_SEG_BEFORE_DRAW=%d)",
+             v == 2 ? "at a mesh draw only (a diagnosis: the picture may be wrong)" : v ? "at a plain draw only" : "at any draw or dispatch", v);
         return v;
     }();
-    return on;
+    return mode;
 }
 
 void maybe_split(VkCommandBuffer& cmd) {
