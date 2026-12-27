@@ -726,8 +726,10 @@ static void thread_gen_bump(void) { InterlockedIncrement(&thread_gen); }
 static HosThread *thread_of_scan(uint64_t guest_tt) {
     HosThread *r = NULL;
     AcquireSRWLockShared(&threads_lock);
+    /* A ThreadType address can outlive the record that first used it. Registry order is not creation order: a destroy
+       fills its hole with the last entry. The record created last on the address answers, whatever its position. */
     for (int i = 0; i < nthreads; i++)
-        if (threads[i]->guest_tt == guest_tt) { r = threads[i]; break; }
+        if (threads[i]->guest_tt == guest_tt && (!r || threads[i]->id > r->id)) r = threads[i];
     ReleaseSRWLockShared(&threads_lock);
     return r;
 }

@@ -9,7 +9,8 @@ the source and compiled with stubs for the host (the SRW lock as a pthread rwloc
 - 3000 copies marked in their control memory, a third of the marks overwritten by the game: after one round of slices
   (every bucket once) exactly that third is let go, the rest still live, and both reads of the set agree;
 - nothing let go is freed before the replay passes it, and all of it once it does (dead_first then back to none);
-- check_handle accepts every live copy.
+- check_handle accepts every live copy;
+- a copy a call or a submission is reading stays until it is done, and a submitted copy until the replay passes that push.
 
 python -I -B tests/test_nvn_copy_lock.py [--cc gcc]
 """
@@ -63,6 +64,7 @@ static void *hos_guest_range(uint64_t a, uint64_t n) {
 MAIN = r'''
 #define FAIL(...) do { fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); return 1; } while (0)
 static size_t dead_n(void) { return ndead + ndheap + ndheld; }
+static void *reader_thread(void *p) { copy_read_begin(1); copy_read_end(); return p; }
 static int cache_test(void) {   /* (HL_REC_REPLAYED_US=1000000: one answer a second, asked only when asked for, never lower) */
     replayed = 5;
     if (replayed_cached(0) != 0) FAIL("the cache answered before anyone asked");
@@ -140,6 +142,54 @@ int main(int argc, char **argv) {
         ReleaseSRWLockExclusive(&copy_lock);
         if (freed != 1002 || dead_n() || dead_first != UINT64_MAX) FAIL("the caller and the callee it held: %d freed, %zu left", freed, dead_n());
     }
+    /* (longshot 2616ba9f3) a copy a thread is reading, or a submission of it on its way to the replay, stays though the replay
+       passed its release; a submission's copy goes once the replay has passed that submission, not the ones before it */
+    {
+        #define WALK(at) (replayed = (at), AcquireSRWLockExclusive(&copy_lock), dead_first = 0, free_dead_copies(UINT64_MAX), ReleaseSRWLockExclusive(&copy_lock))
+        copy_prefix *R = (copy_prefix *)calloc(1, sizeof *R + 64), *S = (copy_prefix *)calloc(1, sizeof *S + 64), *N = (copy_prefix *)calloc(1, sizeof *N + 64);
+        R->magic = S->magic = N->magic = COPY_MAGIC, R->bytes = S->bytes = N->bytes = sizeof *R + 64;
+        const int f0 = freed;
+        uint64_t h[2] = {(uint64_t)(uintptr_t)(S + 1), (uint64_t)(uintptr_t)(S + 1)};
+        AcquireSRWLockExclusive(&copy_lock);
+        live_handle_add(h[0]);
+        ReleaseSRWLockExclusive(&copy_lock);
+        pushed = 30;
+        copy_read_begin((uint64_t)(uintptr_t)(R + 1));   /* (a call between its check and its copy) */
+        AcquireSRWLockExclusive(&copy_lock);
+        dead_copy_add(R, 30);
+        ReleaseSRWLockExclusive(&copy_lock);
+        WALK(30);
+        if (freed != f0) FAIL("a copy was let go while a call read it");
+        copy_read_end();
+        WALK(30);
+        if (freed != f0 + 1) FAIL("a copy no longer read was kept");
+        h[0] = submit_handle(h[0]), h[1] = submit_handle(h[1]);   /* (twice in one submission) */
+        AcquireSRWLockExclusive(&copy_lock);
+        dead_copy_add(S, 30);   /* (released before the push: the release read 30) */
+        ReleaseSRWLockExclusive(&copy_lock);
+        WALK(30);
+        if (freed != f0 + 1) FAIL("a copy was let go between its submission's check and its push");
+        pushed = 32;            /* (another thread's push came first) */
+        copies_submitted(h, 2);
+        WALK(31);
+        if (freed != f0 + 1) FAIL("a copy was let go before the replay passed its submission");
+        WALK(32);
+        if (freed != f0 + 2) FAIL("a copy the replay passed was kept");
+        copy_reader_slot = -2;   /* (a thread that found no slot: nothing goes while it reads) */
+        copy_read_begin(1);
+        AcquireSRWLockExclusive(&copy_lock);
+        dead_copy_add(N, 32);
+        ReleaseSRWLockExclusive(&copy_lock);
+        WALK(32);
+        if (freed != f0 + 2) FAIL("a copy was let go while a reader with no slot read");
+        copy_read_end();
+        WALK(32);
+        if (freed != f0 + 3 || dead_n()) FAIL("%d freed, %zu left at the end", freed - f0, dead_n());
+        copy_reader_slot = -1;
+        pthread_t t;
+        for (int i = 0; i < 3; i++) pthread_create(&t, NULL, reader_thread, NULL), pthread_join(t, NULL);
+        if (copy_readers_top != 2 || copy_readers[1].used) FAIL("an ended thread's slot was not given back (top %d)", (int)copy_readers_top);
+    }
     puts("ok");
     return 0;
 }
@@ -214,13 +264,19 @@ def main():
     tables = src[start:src.index("NV(nvnCommandBufferAddControlMemory)", start)]
     ch = src.index("static void check_handle(uint64_t h) {")
     check = src[ch:src.index("\n}\n", ch) + 3]
+    # (a submission holds its copies: check, refs, push, last; no HOS_NVN_CALL_REF here)
+    sh = src.index("static uint64_t submit_handle(uint64_t h) {")
+    submit = ("static int call_ref_on(void) { return 0; }\nstatic uint64_t expand_for_submit(uint64_t h) { return h; }\n" +
+              src[sh:src.index("NV(nvnQueueSubmitCommands)", sh)])
+    if src.count("copies_submitted(h, n);") != 1 or src.count("copies_submitted(local[i].h, local[i].n);") != 1:
+        raise SystemExit("a submission's push no longer lets go of its copies on both ways (at once, and held)")
     if "live_handle_seen(h)" not in check:
         raise SystemExit("check_handle takes copy_lock before it looks: Hookshot d1ce8a4cd's lock-free first read is gone")
     if "recording % SWEEP_EVERY == 0 ? sweep_overwritten_copies() : 0;" not in src:
         raise SystemExit("EndRecording no longer sweeps a slice every SWEEP_EVERY recordings")
     with tempfile.TemporaryDirectory(prefix="nvn-copy-lock-") as tmp:
         c, exe = Path(tmp) / "t.c", Path(tmp) / "t"
-        c.write_text(STUBS + tables + check + MAIN, encoding="utf-8")
+        c.write_text(STUBS + tables + check + submit + MAIN, encoding="utf-8")
         subprocess.run([cc, "-std=gnu11", "-D_GNU_SOURCE", "-O1", "-Wall", "-Wno-unused-function", "-Wno-unused-variable",
                         "-pthread", str(c), "-o", str(exe)], check=True)
         for env, args in (({"HL_REC_DEAD_HEAP": "0", "HL_REC_REPLAYED_US": "0"}, []), ({"HL_REC_DEAD_HEAP": "1", "HL_REC_REPLAYED_US": "0"}, []), ({"HL_REC_REPLAYED_US": "1000000"}, ["cache"])):

@@ -100,6 +100,8 @@ static void EnterCriticalSection(CRITICAL_SECTION *cs) {
 }
 static void LeaveCriticalSection(CRITICAL_SECTION *cs) { cs->depth--; }
 static void rx_nvn_submit_q(const uint64_t *h, int n, uint64_t q) { (void)h, (void)n, (void)q; replays++, replays_with_core += core; }
+static void copies_submitted(const uint64_t *h, int n) { (void)h, (void)n; }   /* (tests/test_nvn_copy_lock.py has it) */
+static uint64_t submit_handle(uint64_t h) { return h; }
 static void rx_nvn_submit(const uint64_t *h, int n) { (void)h, (void)n; replays++, replays_with_core += core; }
 
 static int call_ref_on(void) { return 0; }

@@ -691,6 +691,17 @@ HLE(_ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE) { HLR_BD(hlb_mutex_unlock);
     if (watched(ARG(0))) watch_log("unlock", ARG(0), 0, c, m);
     mutex_unlock(m);
 }
+/* (longshot 0bedaaad3) A guest nn::os mutex locked and unlocked from host code as the game's own LockMutex and UnlockMutex do
+   it (recursive for the calling guest thread): for a fix that runs game code under a lock the game forgot (host/hl_sound_queue.c).
+   guest is a mutex the game initialised. 1 when another thread was seen holding it (the lock waited) */
+int hos_guest_mutex_lock(uint64_t guest, Ctx *c) {
+    Obj *m = obj(guest, K_MUTEX);
+    HosThread *h = __atomic_load_n(&m->owner, __ATOMIC_RELAXED);
+    const int waited = h && h != hos_self();
+    mutex_lock(m, guest, c);
+    return waited;
+}
+void hos_guest_mutex_unlock(uint64_t guest) { mutex_unlock(obj(guest, K_MUTEX)); }
 HLE(_ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE) {
     Obj *m = obj(ARG(0), K_MUTEX);
     HosThread *self = hos_self();

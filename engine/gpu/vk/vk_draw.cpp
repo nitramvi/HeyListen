@@ -3769,10 +3769,11 @@ VkDescriptorBufferInfo uniform_range(const NvnState& s, const Stage& st, uint32_
                     logf("vk: bank c%u stage %d word %#x: fill %#x, word path %#x", index, st.nvn_stage, off,
                          *(const uint32_t*)(tmp.data() + off), w);
             }
-        c.bind_gen = gen;
-        std::memcpy(c.grid, s.grid, sizeof c.grid);
-        if (c.at != UINT64_MAX && c.size >= n && c.bytes.size() >= n && !std::memcmp(c.bytes.data(), tmp.data(), n) &&
-            c.prog != nullptr) {
+        // (longshot 8f6b0d732: a shorter read's fill vouches for its own words only. It stamped the whole kept bank with this
+        // generation, and a longer read of it then took the words past n as they were for the textures bound before)
+        if (c.at != UINT64_MAX && c.bytes.size() >= n && !std::memcmp(c.bytes.data(), tmp.data(), n) && c.prog != nullptr) {
+            c.bind_gen = gen, c.size = n;
+            std::memcpy(c.grid, s.grid, sizeof c.grid);
             FINE_N(FC_BANK_SAME, 1);
             return {c.buf, c.at, n};
         }
@@ -3782,6 +3783,8 @@ VkDescriptorBufferInfo uniform_range(const NvnState& s, const Stage& st, uint32_
         FINE_N(FC_BANK_NEW_BYTES, n);
         std::memcpy(cur->mapped + at, tmp.data(), n);
         c.prog = (const Program*)1, c.at = at, c.buf = cur->stream, c.size = n, c.bytes = tmp;
+        c.bind_gen = gen;
+        std::memcpy(c.grid, s.grid, sizeof c.grid);
         return {cur->stream, at, n};
     }
     if (index == Shader::Optimization::PsychoV35::kSettingsBank) {   // the renderer's own: PsychoV35's grading, as the menu has it
@@ -3900,9 +3903,13 @@ VkDescriptorBufferInfo uniform_range(const NvnState& s, const Stage& st, uint32_
         static const bool snapshot = ub_snapshot_on();
         BufferRef b = snapshot ? BufferRef{} : gpu_buffer_bind(u.addr, n, false);
         if (b && b.offset % align == 0) return direct = true, VkDescriptorBufferInfo{b.buffer, b.offset, n};
-        static const bool snap_reuse = [] {   // (unset: on; set, as env_on reads it)
+        static const bool snap_reuse = [] {   // (unset: off - a copy for every binding; set on: the reuse. The reuse served a
+            // recording's later draws a copy made earlier while the capture view stood the same, but the game rewrites an
+            // object's matrices at the same address between draws, so the copy can be another object's: the ground's depth
+            // prepass took them and the fog painted over the ground (Nhimeo's b390, 18 Dec). A copy for every binding is the
+            // sound default.)
             const char* e = getenv("RX_VK_UB_SNAPSHOT_REUSE");
-            return !e || !env_value_off(e);
+            return e && !env_value_off(e);
         }();
         const uint64_t snap_key = u.addr * 0x9E3779B97F4A7C15ull ^ n;
         const uint64_t view = snapshot && snap_reuse ? memory_capture_view() : 0;
@@ -9593,6 +9600,9 @@ void draw(VkCommandBuffer cmd, NvnState& s, const DrawArgs& d) {
     }
     const Targets at = bare_targets(s, targets(s));
     if (!at.width || !at.height) SKIP_HERE();
+    // (longshot 4cb6b2d15: a count draw of maxDrawCount 0 draws nothing: it is not promoted to one record below, which its
+    // count could then draw. A plain indirect draw's 0 is one record: the draw command as given)
+    if (d.indirect && d.count_addr && d.max == 0) SKIP_HERE();
     // (hookshot) the scene's camera and depth for the temporal upscalers: NVIDIA DLSS and AMD FSR 4 (vk_temporal.cpp) and AMD
     // FSR 3.1 (vk_fsr3_inputs.cpp). The vertex stage's uniform buffer 3 (NVN's binding 0)
     if (at.n && at.color[0] && at.depth) {
@@ -14023,8 +14033,7 @@ void pcache_play_save(bool force) {
         if (busy.exchange(true)) return;   // (the one under way writes; what was built meanwhile is the next save's)
         pcache_play_saved_at_s = now_s;
     } else {
-        while (busy.load()) Sleep(1);
-        busy = true;
+        while (busy.exchange(true)) Sleep(1);
     }
     const int64_t built = pcache_built_since_save.exchange(0);
     auto save = [built, force] {
@@ -14131,8 +14140,7 @@ void pipeline_cache_save(bool force) {
             pcache_built_since_save += built;   // (still to save)
             return;
         }
-        while (busy.load()) Sleep(1);   // (the one under way, then this one)
-        busy = true;
+        while (busy.exchange(true)) Sleep(1);   // (the one under way, then this one)
     }
     auto save = [force, between, built] {
         struct Done { ~Done() { busy = false; } } done;
