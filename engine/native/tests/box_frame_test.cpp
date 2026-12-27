@@ -13,7 +13,7 @@
 // writing the kernel is not part of the repository.
 //
 // Build and run (game-free):
-//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/box_frame_test.cpp \
+//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/box_frame_test.cpp
 //       engine/native/src/math/BoxFrame.cpp engine/native/src/c/hl_b2p09.cpp -o box_frame_test && ./box_frame_test
 #include <cmath>
 #include <cstdint>

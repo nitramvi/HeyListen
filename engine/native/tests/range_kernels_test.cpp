@@ -8,7 +8,7 @@
 // The replay check of the translated functions (host/hl_b2p14.c) is the proof against the guest.
 //
 // Build and run (game-free):
-//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/range_kernels_test.cpp \
+//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/range_kernels_test.cpp
 //       engine/native/src/math/RangeKernels.cpp engine/native/src/c/hl_b2p14.cpp -o range_kernels_test && ./range_kernels_test
 #include <cmath>
 #include <cstdint>

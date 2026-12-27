@@ -9,7 +9,7 @@
 // fixed (occlusion, overlap, a read outside the image, a NaN scalar).
 //
 // Build and run (game-free):
-//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/mask_kernels_test.cpp \
+//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/mask_kernels_test.cpp
 //       engine/native/src/math/MaskKernels.cpp engine/native/src/c/hl_b2p21.cpp -o mask_kernels_test && ./mask_kernels_test
 #include <algorithm>
 #include <cmath>

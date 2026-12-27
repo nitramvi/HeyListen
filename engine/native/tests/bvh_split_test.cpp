@@ -7,7 +7,7 @@
 // brute-force search of the split over the same candidates in the guest's order (descending, strict less), and the guest's
 // cost words (the left cost of a split the prefix sweep did not compute is read from memory, as the guest reads it).
 // Build and run (game-free):
-//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/bvh_split_test.cpp \
+//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/bvh_split_test.cpp
 //       engine/native/src/math/BvhSplit.cpp engine/native/src/c/hl_b2p20.cpp -o bvh_split_test && ./bvh_split_test
 #include <algorithm>
 #include <cmath>

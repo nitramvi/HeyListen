@@ -7,7 +7,7 @@
 // on the cursor) and the early outs. Mutation checks are run by hand (docs/native-engine/b2-p31.md).
 //
 // Build and run (game-free):
-//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/box_runs_test.cpp \
+//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/box_runs_test.cpp
 //       engine/native/src/math/BoxRuns.cpp engine/native/src/math/BoneRows.cpp -o box_runs_test && ./box_runs_test
 #include <cmath>
 #include <cstdint>

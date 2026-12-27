@@ -2,7 +2,7 @@
 // Additional terms under GNU GPL v3 section 7(b): see ADDITIONAL-TERMS.md
 
 // Game-free test of the packet P19 kernels (hl/math/CosSinf.h, hl/math/CityHash.h). Build (clang, no game, no guest):
-//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/cos_cityhash_test.cpp \
+//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/cos_cityhash_test.cpp
 //     engine/native/src/math/CosSinf.cpp engine/native/src/math/CityHash.cpp engine/native/src/math/Sinf.cpp -o cos_cityhash_test
 //
 // The 232-byte table is synthetic here: the layout of the guest's table (sign words, 2/pi, pi/2, the two sine sets, the two cosine

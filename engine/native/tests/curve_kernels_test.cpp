@@ -9,7 +9,7 @@
 // translated functions (host/hl_b2p31.c) is the proof against the guest.
 //
 // Build and run (game-free; on Windows with clang the link needs /NODEFAULTLIB:oldnames.lib):
-//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/curve_kernels_test.cpp \
+//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/curve_kernels_test.cpp
 //       engine/native/src/math/CurveKernels.cpp engine/native/src/math/BoneRows.cpp engine/native/src/c/hl_b2p31.cpp -o curve_kernels_test && ./curve_kernels_test
 #include <cmath>
 #include <cstdint>

@@ -206,7 +206,7 @@ int main() {
             if (i & 1) x = unit() * 100 + 0.001f;
             const LibmF32 a = libm_log10f(B(x));
             CHECK(a.kind == 1);
-            const double u = ulps(F(a.bits), std::log10(x));
+            const double u = ulps(F(a.bits), (float)std::log10((double)x));   // (the double, rounded: glibc's own log10f is up to 1 ulp off)
             if (u > worst) worst = u;
         }
         CHECK(worst < 2.0);

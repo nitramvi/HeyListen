@@ -8,7 +8,7 @@
 // against the guest.
 //
 // Build and run (game-free):
-//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/timer_kernels_test.cpp \
+//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/timer_kernels_test.cpp
 //       engine/native/src/math/TimerKernels.cpp engine/native/src/c/hl_b2p16.cpp -o timer_kernels_test && ./timer_kernels_test
 #include <cmath>
 #include <cstdint>

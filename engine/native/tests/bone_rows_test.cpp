@@ -7,8 +7,8 @@
 // lie on the output range. Mutation checks (sed on a copy of the kernel) are run by hand, see docs/native-engine/b2-p31.md.
 //
 // Build and run (game-free):
-//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include engine/native/tests/bone_rows_test.cpp \
-//       engine/native/src/math/BoneRows.cpp -o bone_rows_test && ./bone_rows_test
+//   clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -I engine/native/include -o bone_rows_test
+//       engine/native/tests/bone_rows_test.cpp engine/native/src/math/BoneRows.cpp && ./bone_rows_test
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
