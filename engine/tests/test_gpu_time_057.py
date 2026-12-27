@@ -72,7 +72,7 @@ def main():
     # (RX_VK_BARRIER_TRUST off by default, RX_VK_GAME_BARRIER_NARROW on by default with =0 to turn it off; the trust point set by
     # every barrier, reset per recording)
     need("env_on(" in body(tex, "bool barrier_trust_on() {"), "vk_texture.cpp: barrier_trust_on off by default")
-    need("!e || atoi(e) != 0" in body(tex, "bool game_barrier_narrow_on() {"), "vk_texture.cpp: game_barrier_narrow_on on by default, =0 off")
+    need("e ? atoi(e) != 0 : dev.props.vendorID != 0x8086" in body(tex, "bool game_barrier_narrow_on() {"), "vk_texture.cpp: game_barrier_narrow_on on by default (off on Intel), =0 off")
     need(body(tex, "bool env_on(const char* name) {").count("e && atoi(e) != 0") == 1, "vk_texture.cpp: env_on")
     need("note_trust_point(cmd);   // (TICK-057)" in fb, "vk_texture.cpp: a full barrier is a trust point")
     gfb = body(tex, "void game_fragment_barrier(VkCommandBuffer cmd) {")
