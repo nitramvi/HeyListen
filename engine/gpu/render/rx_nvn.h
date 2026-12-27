@@ -63,8 +63,13 @@ typedef struct {
 } nvn_pool;
 typedef struct { const nvn_pool *pool; int64_t off; int32_t n; } nvn_dpool;   /* texture / sampler descriptor pool */
 
-typedef struct { void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer_builder;
-typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
+/* (HeyListen, Mario Tennis Fever) NVN2's own places for a buffer's pool (+0x10), offset (+0x18) and size (+0x20): the
+   game copies an NVNbuffer and adds to the offset itself, without a call. The layout is mtf-recomp's (809db22, MIT). */
+typedef struct { uint64_t reserved; void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer_builder;
+typedef struct { uint32_t magic, pad; void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
+_Static_assert(offsetof(nvn_buffer, pool) == 0x10 && offsetof(nvn_buffer, off) == 0x18 && offsetof(nvn_buffer, size) == 0x20,
+               "NVN2 buffer layout");
+_Static_assert(sizeof(nvn_buffer) <= 0x30 && sizeof(nvn_buffer_builder) <= 0x40, "NVN buffer objects");
 
 typedef struct {
     void *dev; nvn_texdesc d; nvn_pool *pool; int64_t off;
@@ -118,8 +123,8 @@ typedef struct {
     /* NVN 55 headers inline fast paths that read the write pointer at +0x20 and its end at +0x28 (main+0x70644c) and
        emit raw GPU methods when 0x30 bytes fit: ~0 / 0 never fits, so every call takes the API (*Deferred) path */
     uint64_t inline_cur, inline_end;
-    uint64_t cb, cb_data;                 /* the memory callback (guest), never called: records live in host memory */
-    uint64_t reserved_40;
+    uint64_t cb, cb_data;                 /* the memory callback (guest): called for control memory only (EndRecording), records live in host memory */
+    uint64_t cb_off;                      /* NVN_CB_NO_*: the memory events the game turned off */
     uint64_t ctl, ctl_size;               /* control memory the game gave (guest): a handle lives as long as it */
     uint64_t game_size;                   /* command memory the game gave (accounting only) */
     uint64_t cmd_used, ctl_used, rec_start;

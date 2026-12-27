@@ -44,7 +44,7 @@ typedef struct {
     uint64_t size, gpu;
     uint64_t reserved;
 } nvn_pool;
-typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
+typedef struct { uint32_t magic, pad; void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
 #define GP(a) ((void *)(uintptr_t)(a))
 #define P(i) ((void *)(c->x[i] ? GP(c->x[i]) : NULL))
 #define RET(v) (c->x[0] = (uint64_t)(v))

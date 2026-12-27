@@ -511,6 +511,7 @@ NV(nvnBufferInitialize) {
         b->size > bp->size - (uint64_t)b->off) { RET(0); return; }
     nvn_buffer *o = (nvn_buffer *)P(0);
     o->magic = NVN_MAGIC('B', 'U', 'F', 0);
+    o->dev = b->dev;
     o->pool = b->pool;
     o->off = b->off;
     o->size = b->size;
@@ -1593,8 +1594,10 @@ NV(nvnCommandBufferSetMemoryCallback) { CB(P(0))->cb = U64(1); }
 NV(nvnCommandBufferSetMemoryCallbackData) { CB(P(0))->cb_data = U64(1); }
 NV(nvnCommandBufferGetMemoryCallback) { RET(CB(P(0))->cb); }
 NV(nvnCommandBufferGetMemoryCallbackData) { RET(CB(P(0))->cb_data); }
-NV(nvnCommandBufferSetCommandMemoryCallbackEnabled) {}
-NV(nvnCommandBufferSetControlMemoryCallbackEnabled) {}
+enum { NVN_CB_NO_COMMAND = 1, NVN_CB_NO_CONTROL = 2 };
+static void cb_enable(nvn_cmd *o, uint64_t kind, int on) { o->cb_off = on ? o->cb_off & ~kind : o->cb_off | kind; }
+NV(nvnCommandBufferSetCommandMemoryCallbackEnabled) { cb_enable(CB(P(0)), NVN_CB_NO_COMMAND, U32(1) & 0xff); }
+NV(nvnCommandBufferSetControlMemoryCallbackEnabled) { cb_enable(CB(P(0)), NVN_CB_NO_CONTROL, U32(1) & 0xff); }
 NV(nvnCommandBufferSetDebugLabel) {}
 
 static void put_hdr(uint8_t *p, uint32_t op, uint32_t size) { nvn_op_hdr h = {op, size}; memcpy(p, &h, sizeof h); }
@@ -2160,8 +2163,39 @@ static void watch_handle_called(Ctx *c, uint64_t h, const char *how) {
         hos_log("nvn: watched recording %llx %s at %.3f s from %s", (unsigned long long)h, how, hos_now_ns() * 1e-9, b);
     }
 }
+/* (HeyListen, Mario Tennis Fever; after mtf-recomp's nvn_api_cmd.c, b7e860f, MIT) A recording that finds no control memory
+   left asks the game for more through the command buffer's callback, as the driver does. Camelot's engine starts its
+   material recorders with 256 bytes and grows them in the callback; it takes a recording whose memory use grew by under
+   9 bytes for an empty one and keeps a null handle for it, so with the use stuck at the size the material is never drawn.
+   HOS_NVN_CTL_CALLBACK=0: never called, as before. */
+#define CTL_MIN_SIZE 256u        /* NVN_DEVICE_INFO_COMMAND_BUFFER_MIN_CONTROL_SIZE */
+#define CTL_PER_RECORDING 64u    /* what one recording is reported to use */
+static void ctl_memory_event(Ctx *c, nvn_cmd *o, uint64_t min) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("HOS_NVN_CTL_CALLBACK");
+        on = !(e && e[0] == '0');
+    }
+    if (!on || !o->cb || (o->cb_off & NVN_CB_NO_CONTROL)) return;
+    static volatile LONG told;
+    if (InterlockedIncrement(&told) <= 8)
+        hos_log("nvn: command buffer %#llx: control memory %llu of %llu used, callback %#llx asked for %llu more",
+                (unsigned long long)c->x[0], (unsigned long long)o->ctl_used, (unsigned long long)o->ctl_size,
+                (unsigned long long)o->cb, (unsigned long long)min);
+    const uint64_t cmd = c->x[0], lr = c->x[30];
+    c->x[1] = 1;   /* NVN_COMMAND_BUFFER_MEMORY_EVENT_OUT_OF_CONTROL_MEMORY */
+    c->x[2] = min;
+    c->x[3] = o->cb_data;
+    a64_icall(c, o->cb);
+    c->x[0] = cmd;
+    c->x[30] = lr;
+}
 NV(nvnCommandBufferEndRecording) {
     nvn_cmd *o = CB(P(0));
+    /* (before anything of this recording is tied to a control memory position, and with no lock held: the callback calls
+       AddControlMemory) */
+    if (!o->ctl_size) ctl_memory_event(c, o, CTL_MIN_SIZE);
+    else if (o->ctl_used + CTL_PER_RECORDING > o->ctl_size) ctl_memory_event(c, o, CTL_PER_RECORDING);
     uint8_t *p = cmd_alloc(o, 8);
     put_hdr(p, NOP_END, 8);
     o->hw_used -= 8;
@@ -2172,7 +2206,7 @@ NV(nvnCommandBufferEndRecording) {
     ((cmd_rec *)(uintptr_t)r)->nrefs = 0;   /* (the copy holds the references now) */
     /* the copy is tied to the control memory position the console driver's descriptor would take */
     const uint64_t at = o->ctl + (o->ctl_used < o->ctl_size ? o->ctl_used : 0);
-    o->ctl_used += 64;
+    o->ctl_used += CTL_PER_RECORDING;
     rec_node *n = (rec_node *)malloc(sizeof *n);
     n->ctl = o->ctl ? at : ~0ull;
     n->copy = copy;
@@ -2686,7 +2720,18 @@ NV(nvnCommandBufferBindVertexStreamState) {
     hw_fix(o, 4 * (16 + (uint64_t)n));
 }
 static void bind_vbufs(nvn_cmd *o, int first, int n, const NVNbufferRange *rg) {
-    if (n < 0 || first < 0 || first + n > 16) die("BindVertexBuffers %d+%d", first, n);
+    if (n < 0 || first < 0 || n > 32 || first > 32 - n) die("BindVertexBuffers %d+%d", first, n);
+    /* (HeyListen, Mario Tennis Fever; after mtf-recomp f70bedc, MIT) NVN2 has 32 vertex buffer bindings, the replay draws
+       from 16: the game unbinds all 32. The part from 16 on is left out, and said once when it carries a buffer. */
+    if (first + n > 16) {
+        const int keep = first < 16 ? 16 - first : 0;
+        static volatile LONG told;
+        for (int i = keep; i < n; i++)
+            if (rg[i].address && rg[i].size && !InterlockedExchange(&told, 1))
+                hos_log("nvn: vertex buffer binding %d carries a buffer; only 0-15 are drawn from", first + i);
+        if (!keep) return;
+        n = keep;
+    }
     nvn_p_bind_vbuf *r = RECN(o, NOP_BIND_VBUF, nvn_p_bind_vbuf, r, n);
     r->first = first, r->n = n;
     memcpy(r->r, rg, sizeof *rg * (size_t)n);

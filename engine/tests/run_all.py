@@ -235,6 +235,7 @@ ARGS = {
     "tests/test_marker_stall.py": ["--cxx", "{cxx}"],
     "tests/test_widescreen_shapes.py": ["--cc", "gcc"],
     "tests/test_nvn_buffer_map.py": ["--cc", "gcc"],
+    "tests/test_nvn_control_callback.py": ["--cc", "gcc"],
     "tests/test_nvn_host_tables.py": ["--cc", "gcc"],
     "tests/test_nvn_copy_lock.py": ["--cc", "gcc"],
     "tests/test_startup_progress.py": ["--cxx", "g++"],
