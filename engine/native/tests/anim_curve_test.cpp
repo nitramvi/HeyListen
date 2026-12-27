@@ -16,6 +16,8 @@
 #include "hl/math/ArmScalar.h"
 #include "hl/math/Exact.h"
 
+#undef SNAN   // (glibc's <math.h> has it as a macro, a name of arm_fadd_cases below)
+
 #if defined(__clang__)
 #pragma clang fp contract(off)
 #endif
