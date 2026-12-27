@@ -17,7 +17,7 @@
 #define QUEUE_MUTEX 0x30
 
 /* (the hash of the text as lifted: the lift prints it when it is another, and leaves the function as it was) */
-HL_WRAP_HOOK(833316a0, "0000000000000000");
+HL_WRAP_HOOK(833316a0, "e7bab86926a52ea3");
 
 static void queue_before(Ctx *c, HlWrapCall *call) {
     if (!call->arg[0]) return;
