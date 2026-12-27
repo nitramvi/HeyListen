@@ -11,6 +11,7 @@
                          callee goes to the block that called it), in the file as "B <label> <hits> <ticks>" */
 #include "hl_host.h"
 #include "hl_guest.h"
+#include "hos_vcstat.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -277,6 +278,27 @@ int hl_cull_jump(Ctx *c, unsigned i) {
     hl_cull_hit(c, i);
     if (!cu_wake) return 0;
     LONG snap = cu_snap;
+    /* (CRIT3) HOS_CULL_YIELD=1: the look-again round keeps the thread's virtual core unless a waiter as good or better (or
+       starved, or a kick) wants it: the guest yield's rule (hos_vcore_yield_keep). Before, the round gave the core up to any
+       waiter, and the background threads queued on the module workers' cores (NavMeshCAStepDepWorker1 22, NavMeshDepWorker2
+       22, Resource_Control 20, Resource_Memory 21, SceneLowPriority 17) took it, so the worker (16) waited ~10 us for it
+       back at the holder's next checkpoint: 51 such waits a frame in the first-wave jobs of f_80083960 (crit2-a1 trace,
+       0.53 ms a frame of the module threads' time) plus two vc_lock trips each. Same scan, same wake rule: only who runs
+       on the core during a round that does not sleep changes. The blocking branch below still gives the core up. */
+    static int keep = -1;
+    if (keep < 0) {
+        // (CRIT3) HOS_CULL_YIELD=1: the culling poll (f_800998a0) keeps its virtual core over a look-again round unless a waiter as good or better wants it (off by default)
+        const char *e = getenv("HOS_CULL_YIELD");
+        keep = e && e[0] && e[0] != '0';
+    }
+    if (cu_epoch != snap) {
+        hos_vs_add(VS_CULL_AGAIN, 1);
+        if (keep && hos_vcore_yield_keep()) {
+            SwitchToThread();
+            hos_vs_add(VS_CULL_KEPT, 1);
+            return 1;
+        }
+    }
     const int away = hos_vcore_away();
     if (cu_epoch != snap) {   /* (a store since the scan began: look again at once, after the yield the 20 us sleep gave the other threads of the core) */
         SwitchToThread();
@@ -285,7 +307,9 @@ int hl_cull_jump(Ctx *c, unsigned i) {
     }
     InterlockedIncrement(&cu_waiters);
     HOS_JT(JT_SLEEP_B, 20000, 0x8009a478);
+    const int64_t vs_t0 = hos_vs_on ? hos_now_ns() : 0;
     cu_wait_fn(&cu_epoch, &snap, sizeof snap, cu_wake_ms);
+    if (hos_vs_on) hos_vs_add(VS_CULL_WAIT, 1), hos_vs_add(VS_CULL_WAIT_NS, hos_now_ns() - vs_t0);
     HOS_JT(JT_SLEEP_E, 20000, 0x8009a478);
     InterlockedDecrement(&cu_waiters);
     if (away) hos_vcore_back();

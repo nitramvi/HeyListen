@@ -115,6 +115,9 @@ int rbclass_mode(int) { return 0; }
 bool rbclass_check(int) { return false; }
 // (STEP1, HL_RB_LAG: the readback ring stages no range in the model, so every written binding queues its write-back)
 bool rbring_stage_bind(uint64_t, uint64_t, VkBuffer, uint64_t, int) { return false; }
+// (RECRUN9, RX_VK_LFR_LAG: off in the model)
+int rbring_lfr_lag() { return 0; }
+void rbring_lfr_stage_bind(uint64_t, uint64_t, VkBuffer, uint64_t, int) {}
 // (ORDER2, RX_VK_RB_EARLY: no range is served early in the model; the binding's copy request does nothing)
 bool rbearly_bind(uint64_t, uint64_t, VkBuffer, uint64_t) { return false; }
 // (EXPO1's test switch HL_RB_TEST_DIRECT: unset in the model, so no binding goes to guest memory on purpose)

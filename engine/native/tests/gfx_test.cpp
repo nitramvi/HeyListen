@@ -898,6 +898,18 @@ void the_prepare_bridge_reads_in_the_functions_order() {
     CHECK(in.program == 0x1234 && in.pending == 0x0f && in.drawable_mask == 0x03 && in.applied_mask == 0xfc);
     CHECK(!in.view_blocks && in.list_flags == 3 && !in.inline_switch && in.cluster == 0);
     CHECK(at.command_buffer == cb && at.command_list == entry + 0x10 + 2 * 16);
+    {   // (b2-host: read_fresh on a just constructed pair reads what read() does)
+        gfx::PrepareInputs in2;
+        gfx::PrepareHandles at2;
+        pb.read_fresh(block, drawable, in2, at2);
+        CHECK(in2.material == in.material && in2.mode_bits == in.mode_bits && in2.material_state == in.material_state);
+        CHECK(in2.program == in.program && in2.pending == in.pending && in2.drawable_mask == in.drawable_mask);
+        CHECK(in2.applied_mask == in.applied_mask && in2.list_flags == in.list_flags && in2.view_blocks == in.view_blocks);
+        CHECK(at2.command_buffer == at.command_buffer && at2.command_list == at.command_list && at2.drawable_entry == at.drawable_entry);
+        gfx::PrepareOutputs o1, o2 = gfx::Prepare::decide(in2);
+        gfx::Prepare::decide_into(in, true, o1);
+        CHECK(o1.route == o2.route && o1.result == o2.result && o1.marked == o2.marked && o1.call_list == o2.call_list);
+    }
     const gfx::PrepareOutputs out = gfx::Prepare::decide(in);
     CHECK(out.route == gfx::PrepareRoute::Cached);
     uint8_t expected[bridge::PrepareBridge::kSnapshotSize], actual[bridge::PrepareBridge::kSnapshotSize];

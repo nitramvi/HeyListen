@@ -567,10 +567,23 @@ struct RbPending {
         uint64_t guest, size;
         VkBuffer buffer;
         VkDeviceSize offset;
+        bool lfr = false;   // (RECRUN9, RX_VK_LFR_LAG: a range the replay's own reads wait for, staged besides its write-back)
     };
     std::vector<Req> reqs;
     uint64_t bytes = 0;
 };
+/// (RECRUN9, RX_VK_LFR_LAG=<L>, 3 by default since 6 Dec (=0: off); docs/native-engine/readback-ring.md) the recorders' read of a 0x40 block that waits for a late
+/// page's write-back (memory_read_as_submitted) is answered from the readback ring's entry L frames old, with no wait: note (the read
+/// that would wait learns the range), stage_bind (a written binding that holds a learned range stages it too, its write-back stays),
+/// note_written (a written binding that overlaps one), serve (false: the old path, the wait), check (RX_VK_LFR_CHECK=1: the old path
+/// ran, the ring's candidate is compared with what it read)
+int rbring_lfr_lag();
+bool rbring_lfr_check_on();
+uint64_t memory_pools_gen();   // (vk_memory.cpp: bumped when a pool leaves the table or its mirror changes: the learned pointer tables may have moved)
+void rbring_lfr_note(uint64_t guest, uint64_t size);
+void rbring_lfr_stage_bind(uint64_t guest, uint64_t size, VkBuffer buffer, VkDeviceSize offset, RbPending& pending);
+bool rbring_lfr_serve(uint64_t guest, uint64_t size, void* dst);
+void rbring_lfr_check(uint64_t guest, uint64_t size, const void* waited);
 bool rbring_stage_bind(uint64_t guest, uint64_t size, VkBuffer buffer, VkDeviceSize offset, RbPending& pending);
 void rbring_flush(VkCommandBuffer cmd, uint64_t value, RbPending& pending);
 bool rbring_serves(uint64_t guest, uint64_t size);
@@ -623,6 +636,8 @@ void gpu_tail_note_late(uint64_t v);   // (TICK-057, vk_replay.cpp: a capture wa
 /// the queue signals; the fix thread woken for a fix of value v
 uint64_t memory_late_fix_pending();
 void memory_late_fix_apply(uint64_t done);
+bool lfr_diag_on();   // (RECRUN8, RX_VK_LFR_DIAG=1: the late-fix wait's diag, vk_memory.cpp)
+void lfr_diag_wb(uint64_t guest_lo, uint64_t guest_hi, uint64_t value, char kind);   // (a write-back range, 'w'; the readback ring's staged range, 'r')
 void memory_late_fix_wait_range(uint64_t guest, uint64_t n);   // (TICK-060m: before a CPU upload reads guest memory: a pending late page's value)
 uint64_t vk_timeline_signal_sent();
 uint64_t vk_timeline_held_present();   // (DECOUPLE3: a present the order thread holds, not recorded yet: 0 none; timeline_order.h)

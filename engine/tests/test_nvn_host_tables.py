@@ -52,7 +52,11 @@ def main():
         block(nvn, "static cmd_rec *cmd_host("),
         "static volatile LONG64 seg_bytes, seg_count;",
         "static void refs_abandon(const uint64_t *r, uint32_t n) { (void)r; (void)n; }",
+        nvn[nvn.index("#define SPARE_MAX"):nvn.index("static void cmd_release(")],   # (b2-host: the thread's spare segment)
         block(nvn, "static void cmd_release("),
+        "#define OP_RESERVE 24",
+        "static void *pool_get(size_t n, unsigned *cls, const char *what) { (void)what; *cls = 0; return malloc(n); }",
+        block(nvn, "static void cmd_reserve_rec("),
         live_decls,
         block(nvn, "static void live_handle_add("),
         block(nvn, "static int live_handle_has("),
@@ -105,7 +109,9 @@ static int dies(void *(*f)(uint64_t, uint64_t), uint64_t a, uint64_t n) {
     dying = 0;
     return 0;
 }
-int main(void) {
+int main(int argc, char **argv) {
+    const int spare = argc > 1;   /* (argument: HL_REC_SPARE_SEG on, as by default; none: off, every segment back to the pool) */
+    if (!spare) putenv("HL_REC_SPARE_SEG=0");
     A64_MEM = calloc(1, WINDOW);
     require(A64_MEM != NULL, "test window");
     /* the guest window */
@@ -139,7 +145,36 @@ int main(void) {
     require(cmd_host(a) == ra, "the object's own slot was not found again");
     puts_count = 0;
     cmd_release(a);
-    require(puts_count == 1 && a->slot == 0 && ra->owner == 0, "Finalize did not give the slot and buffer back");
+    if (!spare) {
+        require(puts_count == 1 && a->slot == 0 && ra->owner == 0, "Finalize did not give the slot and buffer back");
+    } else {   /* (the segment stays with the thread as its spare; a smaller one let go after it goes to the pool, a larger one takes its place) */
+        require(puts_count == 0 && a->slot == 0 && ra->owner == 0 && t_spare.seg && t_spare.cap == 64, "Finalize did not keep the segment as the thread's spare");
+        uint8_t *kept = t_spare.seg;
+        uint8_t *small = malloc(16), *large = malloc(256);
+        seg_let_go(small, 16);
+        require(puts_count == 1 && t_spare.seg == kept && t_spare.cap == 64, "a smaller segment replaced the spare");
+        seg_let_go(large, 256);
+        require(puts_count == 2 && t_spare.seg == large && t_spare.cap == 256, "a larger segment did not replace the spare");
+        uint8_t *huge = malloc(8);
+        seg_let_go(huge, SPARE_MAX + 1);
+        require(puts_count == 3 && t_spare.seg == large, "a segment over SPARE_MAX became the spare");
+        /* (cmd_reserve_rec: a buffer without a segment takes the spare when its first records fit, else gets a new 64 KiB one) */
+        cmd_rec rr;
+        memset(&rr, 0, sizeof rr);
+        const LONG64 count0 = seg_count, bytes0 = seg_bytes;
+        cmd_reserve_rec(&rr, 300);   /* (more than the spare's 256 bytes) */
+        require(rr.seg && rr.seg != large && rr.end - rr.seg == (64 << 10) && t_spare.seg == large, "a spare too small for the first records was taken");
+        uint8_t *fresh_seg = rr.seg;
+        memset(&rr, 0, sizeof rr);
+        cmd_reserve_rec(&rr, 100);
+        require(rr.seg == large && rr.cur == large && rr.end == large + 256 && !t_spare.seg && t_spare.cap == 0, "the spare was not taken");
+        require(seg_count == count0 + 2 && seg_bytes == bytes0 + (64 << 10) + 256, "the segments' accounting after the spare");
+        cmd_reserve_rec(&rr, 50);   /* (room left: nothing changes) */
+        require(rr.seg == large && rr.end == large + 256, "a buffer with room was moved");
+        cmd_reserve_rec(&rr, 1000);   /* (regrows by the old rule, doubling to what fits, the records kept) */
+        require(rr.seg && rr.end - rr.seg == 1024, "a buffer without room did not regrow by doubling");
+        free(rr.seg), free(fresh_seg);
+    }
     b->slot = a_slot;   /* a freed slot is no one's */
     require(cmd_host(b) != NULL && cmd_host(b)->seg == NULL, "a freed slot's buffer was used");
 
@@ -182,11 +217,12 @@ int main(void) {
         authored.write_text(fixture, encoding="utf-8")
         subprocess.run([cc, "-std=gnu11", "-O1", "-fno-strict-aliasing", "-I", str(ROOT / "gpu/render"), str(authored),
                         "-o", str(executable)], check=True)
-        result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
-        print(result.stdout, end="")
-        if result.returncode:
-            print(result.stderr, end="")
-            raise SystemExit("test_nvn_host_tables: failed (exit %d)" % result.returncode)
+        for extra in ([], ["spare"]):   # (HL_REC_SPARE_SEG off, then on)
+            result = subprocess.run([str(executable)] + extra, capture_output=True, text=True, timeout=30)
+            print(result.stdout, end="")
+            if result.returncode:
+                print(result.stderr, end="")
+                raise SystemExit("test_nvn_host_tables: failed (exit %d, %s)" % (result.returncode, extra or "spare off"))
 
 
 if __name__ == "__main__":

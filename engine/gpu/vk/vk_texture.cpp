@@ -4397,7 +4397,9 @@ bool barrier_trust_on() {
 }
 bool game_barrier_narrow_on() {
     static const bool on = [] {
-        const bool v = env_on("RX_VK_GAME_BARRIER_NARROW");
+        const char* e = getenv("RX_VK_GAME_BARRIER_NARROW");   // (on by default: =0 turns it off)
+        // (arc: off unless asked on Intel, where the Claw's runs showed no gain from it)
+        const bool v = e ? atoi(e) != 0 : dev.props.vendorID != 0x8086;
         logf("vk: the game's barriers: %s (RX_VK_GAME_BARRIER_NARROW)",
              v ? "ORDER_FRAGMENTS (+ INVALIDATE_TEXTURE) ones wait in the fragment stages only" : "full, as before");
         return v;
@@ -4408,7 +4410,7 @@ void trust_stats(int64_t* pass_left, int64_t* pass_attach, int64_t* dispatch_lef
     *pass_left = st_trust_pass_left.load(std::memory_order_relaxed), *pass_attach = st_trust_pass_attach.load(std::memory_order_relaxed);
     *dispatch_left = st_trust_dispatch_left.load(std::memory_order_relaxed), *game_narrow = st_game_narrow.load(std::memory_order_relaxed);
 }
-// (TICK-057, RX_VK_GAME_BARRIER_NARROW=1) the game's barrier with only ORDER_FRAGMENTS / ORDER_FRAGMENTS_TILED and
+// (TICK-057, RX_VK_GAME_BARRIER_NARROW, on by default: =0 turns it off) the game's barrier with only ORDER_FRAGMENTS / ORDER_FRAGMENTS_TILED and
 // INVALIDATE_TEXTURE (0x12 87 times a frame at the Market; 0x2, 0x4, 0x6, 0x14, 0x16): on the console the fragments after it wait
 // for the work before it, and the rest of the pipeline goes on. All the work before, made visible to the fragment-side stages
 // after (texture reads included); vertex, task, mesh and compute stages after it do not wait. ORDER_PRIMITIVES (0x1; 0x11 52 a
@@ -4445,7 +4447,8 @@ void game_fragment_barrier(VkCommandBuffer cmd) {
 // buffers of their own, submitted in order (vk_replay.cpp), so a thread's own window is the command buffer's window.
 int hazard_mode() {
     static const int v = [] {
-        const int e = getenv("RX_VK_BARRIER_HAZARD") ? atoi(getenv("RX_VK_BARRIER_HAZARD")) : 0;
+        const int e = getenv("RX_VK_BARRIER_HAZARD") ? atoi(getenv("RX_VK_BARRIER_HAZARD"))
+                      : dev.props.vendorID == 0x8086 ? 0 : 3;   // (3 by default, =0 off; arc: 0 on Intel until measured there)
         const int m = e == 1 ? 1 : e;
         if (m & 1)
             logf("vk: barriers with no hazard (RX_VK_BARRIER_HAZARD=%d): the game's own barriers folded into the next barrier of "
@@ -4525,7 +4528,7 @@ void hazard_note_pass(VkCommandBuffer cmd, const Texture* const* color, int n, c
     if (depth && !hz_named(w, depth) && w.nw < 32) w.written[w.nw++] = {depth->image, depth};
 }
 /// Whether a barrier before this pass (and the draw it is about to record, which samples tex[0..ns)) may be left out.
-/// The audit counts what it found either way (RX_VK_BARRIER_AUDIT=1), the elision is RX_VK_BARRIER_HAZARD's bit 2.
+/// The audit counts what it found either way (RX_VK_BARRIER_AUDIT=1), the elision is RX_VK_BARRIER_HAZARD's bit 2. (GATE2) The mask is 3 by default (bit 1 folds the game's own barriers into the next one, bit 2 leaves a pass start's out; exact, checked on the 5070 and the 3050); RX_VK_BARRIER_HAZARD=0 is the old default, off.
 bool hazard_pass_barrier_elidable(VkCommandBuffer cmd, const Texture* const* color, int n, const Texture* depth,
                                   const Texture* const* tex, size_t ns, const char* why) {
     if (!hazard_mode_on() && !hazard_audit_on()) return false;

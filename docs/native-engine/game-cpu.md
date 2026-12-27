@@ -1379,3 +1379,23 @@ A/B (3 interleaved pairs, uncapped, last 50 s): Market fps50 121.4 -> 122.1, Fie
 Register-file reading: the A/B cannot separate 24 % from 8.7 % (the predicted gain is at most about 1 %); the flat fps fits the 8.7 % reading (guest loads dominate) better.
 
 Decision: exact and lowers work, so ON by default (owner rule, 5 Dec); A64_HOT_LOCALS=0 turns it off. Watch: the Field culling job 80083960 +4 %.
+
+
+# FENCE1 (6 December 2026): full fences x86-TSO makes redundant (`engine/nx2/fences.py`)
+
+Three lift-time passes on the finished C text (after `markalias`), each behind its own switch, default on, `=0` off: `A64_FENCE_IDLE` (a), `A64_FENCE_AFTER_LOCKED` (b), `A64_FENCE_BEFORE_LOCKED` (c). A removed `recomp_barrier();` becomes `__atomic_signal_fence(__ATOMIC_SEQ_CST); /*fe*/`, a compiler barrier (the host order of the guest accesses around it is unchanged); `hl_gates.text_hash` maps the marker back, so no gate or hook hash changes on any machine.
+
+Why each is exact (x86-TSO: the only reordering is a store followed by a later load; a locked RMW is a full fence):
+- (a) forward dataflow, state CLEAN or DIRTY. Entry, calls, `A64_POLL`, unknown tokens and guest stores make DIRTY; a kept fence or a locked op makes CLEAN; a join is DIRTY if either side is. A fence reached CLEAN has no store of this thread pending, so it orders no store-load pair.
+- (b) a locked op is a full fence: a fence with a locked op before it on every path (no store between) is redundant.
+- (c) backward: a fence is redundant if on every path the next load, call, unknown token or exit comes after a locked RMW (stores between are fine: they drain before the RMW). Only locked RMWs count, never other fences, so no circularity.
+- The kit emits no fence around its atomics (an LSE op or CAS is one seq_cst RMW plus a host mark store, LDAR a plain load, STLR an xchg), so there is nothing redundant on the kit side; `recomp_ldxr/stxr` are external calls and count as unknown.
+- Anything the pass cannot read (a label inside a node, a computed goto, an unclosed comment) leaves the function untouched.
+
+Static count (base lift): 2,880 `recomp_barrier();` in 1,561 functions, 2,265 now compiler barriers (62 by (a), 2,134 by (b), 69 by (c)); `call recomp_barrier` sites in the exe 2,907 -> 618. `f_800998a0` (the culling job body, 25 fences and 28 locked ops in its text): 15 of its 25 fences, 10 kept (`call recomp_barrier` in the exe: 25 -> 10). The 615 kept ones follow a store (585), a poll (381), a call (355) or the function entry (278).
+
+Proof: `engine/tests/test_fences.py` (hand-made sequences, joins, loops, bail shapes, idempotence, all-off byte equality, 3000 random functions against a path-by-path reference). Build fn1: gate log equal to ll1's (239 lines), `HL_MATH_CHECK=1` 0 mismatches on 4 scenes, `RX_VK_DRAW_CHECK=1` differing 0 on 4 scenes, pictures looked at.
+
+Measured (before: fences are 48 of 959,196 samples in Field and 42 of 1,296,060 in Market inside `recomp_barrier`, about 0.005 %): interleaved A/B vs ll1 on a shared machine, noise larger than any effect; see the report. Decision: exact and lowers work, so ON by default (owner rule, 5 Dec).
+
+Audit after review (6 Dec): (1) the pass treats `a64_bk_*`, `a64_fpx_*`, `a64_nat_*`, `a64_vfx_*`, `a64_vfpx_*` and `_mm_*` calls as pure; checked on the whole lift (796,707 calls): none carries an `A64_PTR` argument except `a64_bk_ldq/ld64/ld32`, which are loads in the pass; `a64_bk_ld/st` touch only `c->vreg`, the `_mm_` calls seen are and/or/xor/set/movemask/cvtsi only. (2) the 22,452 `#if A64_BK` regions of the lift hold no label, goto, return, fence, locked op, store or call, so reading both arms as one straight line cannot clear or hide anything. Sampler (fn1, Field, `HOS_SAMPLE_ALL`): 1,415 crit samples (play began late; ll1 had 21,355), 66 in `f_800998a0` (4 in lock-rmw, 0 in `recomp_barrier`): shares not comparable with ll1's.

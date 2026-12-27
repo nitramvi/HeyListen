@@ -342,6 +342,10 @@ GuestAddr PrepareBridge::material(GuestAddr block, GuestAddr drawable) const {
 void PrepareBridge::read(GuestAddr block, GuestAddr drawable, gfx::PrepareInputs& in, gfx::PrepareHandles& h) const {
     in = gfx::PrepareInputs{};
     h = gfx::PrepareHandles{};
+    read_fresh(block, drawable, in, h);
+}
+
+void PrepareBridge::read_fresh(GuestAddr block, GuestAddr drawable, gfx::PrepareInputs& in, gfx::PrepareHandles& h) const {
     const GuestAddr m = material(block, drawable);
     const guest::MaterialEntry& e = at<guest::MaterialEntry>(runtime_, m);
     in.material = e.first != 0;

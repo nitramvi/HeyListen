@@ -74,6 +74,7 @@
 #include "hl_host.h"
 #include "hl/c/hl_math.h"
 #include "hl_guest.h"
+#include "hl_replay.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -4653,6 +4654,7 @@ __attribute__((constructor)) static void hl_drv_switches(void) {
 }
 void hl_math_probe_hit(Ctx *A64_NOESC c, unsigned i) {
     (void)c;
+    if (HL_REPLAY_NESTED()) return;   /* (a write-log replay runs on this thread: no native hook, host/hl_replay.h) */
     if (i >= 4000) { extern void hl_cull_hit(Ctx *A64_NOESC, unsigned); hl_cull_hit(c, i); return; }   /* (the culling item's probes: host/hl_cull.c) */
     if (i >= OCC_BASE) {   /* (the occlusion rasterizer's hook: 2000 the loops' set-up, 2001 the epilogue) */
         if (i == OCC_BASE + 1) oc_arrive(c);
@@ -4683,6 +4685,7 @@ void hl_math_probe_hit(Ctx *A64_NOESC c, unsigned i) {
 }
 /* a label of the contact solver's hook written "A>B": 0x8177b9d0 (id 70), where the normal rows begin; non-zero takes the jump */
 int hl_math_probe_jump(Ctx *A64_NOESC c, unsigned i) {
+    if (HL_REPLAY_NESTED()) return 0;   /* (the same) */
     if (i >= 4000) { extern int hl_cull_jump(Ctx *A64_NOESC, unsigned); return hl_cull_jump(c, i); }   /* (host/hl_cull.c) */
     if (i >= OCC_BASE) return i == OCC_BASE ? oc_hook(c) : 0;   /* (0x80822b6c, the occlusion rasterizer's loops) */
     if (i >= DP_BASE) {
@@ -5063,7 +5066,9 @@ static int cl_timer(int i, Ctx *c) {
 }
 HL_GATE(8016b320, "ae4e1f9631edfc5b") { return cl_timer(0, c); }
 HL_GATE(80166100, "9936120bfbe65718") { return cl_timer(1, c); }
-HL_GATE(8016b620, "8a0c12fdbb0cdc49") { return cl_timer(2, c); }
+int hl_cloth_step_gate(Ctx *c);   /* (hl_cloth.c: SUBSYS2's recorder of the world step) */
+int hl_cloth_on(void);
+HL_GATE(8016b620, "8a0c12fdbb0cdc49") { return hl_cloth_step_gate(c) || cl_timer(2, c); }
 int hl_cloth60_hold(Ctx *c);   /* (hl_high_fps.c: HOS_FPS_CLOTH_60) */
 int hl_cloth60_on(void);
 HL_GATE(81b47080, "8b45135399d3b829") { if (hl_cloth60_hold(c)) return 1; return cl_timer(3, c); }
@@ -5071,10 +5076,17 @@ HL_GATE(81b56de0, "e1b6135bb72f7b0c") { return cl_timer(4, c); }
 HL_GATE(81b58720, "12e66e99c3bb935c") { return cl_timer(5, c); }
 HL_GATE(81b57a80, "7d4cf7b51619ea91") { return cl_timer(6, c); }
 HL_GATE(81c66a60, "94f14ccef66b41fc") { return cl_timer(7, c); }
-HL_GATE(8003d320, "99cd5cd5df050290") { return cl_timer(8, c); }
-HL_GATE(8003dac0, "71fc7e13c22860ec") { return cl_timer(9, c); }
+int hl_cloth_integrate_gate(Ctx *c);   /* (hl_cloth.c) */
+int hl_cloth_integrate_on(void);
+int hl_integrate_on(void);   /* (hl_integrate.c) */
+HL_GATE(8003d320, "99cd5cd5df050290") { return hl_cloth_integrate_gate(c) || cl_timer(8, c); }
+int hl_dac0_gate(Ctx *c);   /* (hl_dac0.c: NATIVE batch 2, group g1b: the integrate routine as a native unit; its timer stays second) */
+int hl_dac0_on(void);
+HL_GATE(8003dac0, "71fc7e13c22860ec") { return hl_dac0_gate(c) || cl_timer(9, c); }
 HL_GATE(80168320, "490bee0648016b49") { return cl_timer(10, c); }
-HL_GATE(80162aa0, "1da772215b3ca0c3") { return cl_timer(11, c); }
+int hl_b2g3c_gate(Ctx *c);   /* (hl_b2g3c.c: group g3c's native collider frame setup and its replay check) */
+int hl_b2g3c_on(void);
+HL_GATE(80162aa0, "1da772215b3ca0c3") { return hl_b2g3c_gate(c) || cl_timer(11, c); }
 HL_GATE(81db9a40, "49dd9a819cf8cc8a") { return cl_timer(12, c); }
 /* ---- skin: 0x81cdff40, the skinning step's matrix kernel (physics-loops.md 39) ----
    x0 the post matrix (64 bytes), x1 the palette (64-byte matrices), x2 the 16-bit palette indices, x3 the matrices to skin
@@ -5220,7 +5232,9 @@ static int skin_gate(Ctx *c) {
     return 1;
 }
 HL_GATE(81cdff40, "c379705ef009e6fa") { return skin_gate(c); }
-HL_GATE(81b3a558, "22d464ce57f109b0") { return cl_timer(14, c); }
+int hl_b2g4_rate_gate(Ctx *c);   /* (hl_b2g4.c: NATIVE batch 2, group g4) */
+int hl_b2g4_rate_on(void);
+HL_GATE(81b3a558, "22d464ce57f109b0") { return hl_b2g4_rate_gate(c) || cl_timer(14, c); }
 /* ---- sinf: 0x85751760, the game's libm single-precision sine (physics-loops.md 38) ----
    s0 the argument, the answer in s0 (v0 = {answer, 0, 0, 0}); d8 and d9 are saved and restored by the function (their upper
    halves come back zero), everything else it touches is a caller-saved register. The guest's fast paths (|y| below 120; the
@@ -5289,21 +5303,32 @@ HL_GATE(85751760, "336f164ea0805865") {
 }
 HL_GATE(81c1a240, "dab1235b0bb71989") { return cl_timer(16, c); }
 HL_GATE(81b574bc, "67ce9007e33f5a2e") { return cl_timer(17, c); }
-HL_GATE(81cdefa0, "9d6b409a64d3ea63") { return cl_timer(18, c); }
-HL_GATE(81b56000, "dfcd61aa21a2630d") { return cl_timer(19, c); }
-HL_GATE(80ab8e00, "69a6f264021f0e4c") { return cl_timer(20, c); }
+int hl_b2g4b_skin_pair_gate(Ctx *c);   /* (hl_b2g4b.c: NATIVE batch 2, group g4b) */
+int hl_b2g4b_on(void);
+HL_GATE(81cdefa0, "d33166cc05173b9c") { return hl_b2g4b_skin_pair_gate(c) || cl_timer(18, c); }
+int hl_b2g4c_gate(Ctx *c);   /* (hl_b2g4c.c: NATIVE batch 2, group g4c; the hash is this gate's own, TO RETAKE) */
+int hl_b2g4c_on(void);
+HL_GATE(81b56000, "605feb738f9ebe29") { return hl_b2g4c_gate(c) || cl_timer(19, c); }
+HL_GATE(80ab8e00, "b22a3e74e7567c5b") { return cl_timer(20, c); }
 /* (the probe's and the collide unit's gates: 0x81b5a3c0 also for HL_MATH_PROBE_CLOTH, 0x81b8c000 for the probe, the
    collide check's capture and HL_MATH_TIME) */
 static void gates_extra(void) {
     if (probe_cloth || units[COLLIDE1].native_on || units[COLLIDE1].check_on) hl_gate_on_81b5a3c0 = 1;
     hl_gate_on_81b8c000 = probe_cloth || units[COLLIDE].check_on || time_on || units[CAPSULE].native_on || units[CAPSULE].check_on;
-    hl_gate_on_8016b320 = hl_gate_on_80166100 = hl_gate_on_8016b620 = hl_gate_on_81b56de0 = time_on;
+    hl_gate_on_8016b320 = hl_gate_on_80166100 = hl_gate_on_81b56de0 = time_on;
+    hl_gate_on_8016b620 = time_on || hl_cloth_on();
     hl_gate_on_81b47080 = time_on || hl_cloth60_on();   /* (HOS_FPS_CLOTH_60 holds the solve job: hl_high_fps.c) */
-    hl_gate_on_81b58720 = hl_gate_on_81b57a80 = hl_gate_on_81c66a60 = hl_gate_on_8003d320 = hl_gate_on_8003dac0 = time_on;
-    hl_gate_on_80168320 = hl_gate_on_80162aa0 = hl_gate_on_81db9a40 = hl_gate_on_81b3a558 = time_on;
+    hl_gate_on_81b58720 = hl_gate_on_81b57a80 = hl_gate_on_81c66a60 = time_on;
+    hl_gate_on_8003dac0 = time_on || hl_dac0_on();
+    hl_gate_on_8003d320 = time_on || hl_cloth_integrate_on() || hl_integrate_on();
+    hl_gate_on_80168320 = hl_gate_on_81db9a40 = time_on;
+    hl_gate_on_80162aa0 = time_on || hl_b2g3c_on();
+    hl_gate_on_81b3a558 = time_on || hl_b2g4_rate_on();
     hl_gate_on_81cdff40 = time_on || units[SKIN].native_on || units[SKIN].check_on;
     hl_gate_on_85751760 = time_on || units[SINF].native_on || units[SINF].check_on;
     hl_gate_on_81c1a240 = hl_gate_on_81b574bc = time_on;
+    hl_gate_on_81cdefa0 = time_on || hl_b2g4b_on();
+    hl_gate_on_81b56000 = hl_b2g4c_on();   /* (no other line raises this gate's switch: the timer line above stays as it was) */
     hl_gate_on_81785c60 = hl_gate_on_817893a0 = hl_gate_on_81784840 = hl_gate_on_81784a80 = time_on;
     hl_gate_on_81784260 = hl_gate_on_81784460 = hl_gate_on_81784620 = hl_gate_on_8178413c = hl_gate_on_81775920 = time_on;
 }

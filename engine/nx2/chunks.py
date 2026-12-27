@@ -329,4 +329,8 @@ def edit_c(gen, stats, supported, whole=True):
     files = sorted(glob.glob(os.path.join(gen, "code_*.c")))
     markalias.pre(files, stats)
     a64_lift.group_marks(files, stats)
+    import spalias   # (SPALIAS1) then, on the grouped text, the marks of stores the dataflow proves to lie in the function's own frame are left out
+    spalias.alias_files(files, stats)
     markalias.post(files, stats)
+    import fences   # (FENCE1) last, on the finished text: the full fences the x86 memory model makes redundant become compiler barriers
+    fences.fence_files(files, stats)

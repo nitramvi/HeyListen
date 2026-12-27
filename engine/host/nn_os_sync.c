@@ -8,7 +8,14 @@
    initializers) is created on first use. Mutexes are always recursive: relocking a non-recursive nn::os mutex
    would be a game bug on hardware anyway. */
 #include "hos.h"
+#include "hos_vcstat.h"
 #include "hos_slack.h"
+#if defined(A64_STORE_LOG)
+#include "hl_replay.h"   /* (REPLAY2: a CHECK build records these calls for the write-log replay: docs/native-engine/replay.md) */
+#define HLR_BD(b) do { if (hl_replay_boundary_gate(&(b), c)) return; } while (0)
+#else
+#define HLR_BD(b) ((void)0)
+#endif
 #include <stdlib.h>
 #include <stddef.h>
 #include <string.h>
@@ -466,18 +473,25 @@ static void spin_end(Obj *o, int misses, int ok) {
 }
 static void spin_until_set(Obj *o, volatile int *flag) {
     int misses;
-    if (*flag > 0 || !spin_begin(o, &misses)) return;
-    const int64_t end = hos_now_ns() + spin_ns();
+    if (*flag > 0) return;
+    if (!spin_begin(o, &misses)) {
+        hos_vs_add(VS_SPIN_SKIP, 1);   /* (HOS_VC_STAT: the adaptive rule skipped it, or HOS_SPIN_US=0) */
+        return;
+    }
+    const int64_t t0 = hos_now_ns(), end = t0 + spin_ns();
     for (;;) {
         for (int i = 0; i < 16; i++) {
             if (*flag > 0) {
                 spin_end(o, misses, 1);
+                if (__builtin_expect(hos_vs_on, 0)) hos_vs_add(VS_SPIN, 1), hos_vs_add(VS_SPIN_OK, 1), hos_vs_add(VS_SPIN_NS, hos_now_ns() - t0);
                 return;
             }
             _mm_pause();
         }
-        if (hos_now_ns() >= end) {
+        const int64_t now = hos_now_ns();
+        if (now >= end) {
             spin_end(o, misses, 0);
+            if (__builtin_expect(hos_vs_on, 0)) hos_vs_add(VS_SPIN, 1), hos_vs_add(VS_SPIN_MISS, 1), hos_vs_add(VS_SPIN_NS, now - t0);
             return;
         }
     }
@@ -666,13 +680,13 @@ HLE(_ZN2nn2os13FinalizeMutexEPNS0_9MutexTypeE) {
     if (watched(ARG(0))) watch_log("finalize", ARG(0), 0, c, NULL);
     drop(ARG(0));
 }
-HLE(_ZN2nn2os9LockMutexEPNS0_9MutexTypeE) {
+HLE(_ZN2nn2os9LockMutexEPNS0_9MutexTypeE) { HLR_BD(hlb_mutex_lock);
     Obj *m = obj(ARG(0), K_MUTEX);
     if (watched(ARG(0))) watch_log("lock", ARG(0), 0, c, m);
     mutex_lock(m, ARG(0), c);
     if (watched(ARG(0))) watch_log("locked", ARG(0), 0, c, m);
 }
-HLE(_ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE) {
+HLE(_ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE) { HLR_BD(hlb_mutex_unlock);
     Obj *m = obj(ARG(0), K_MUTEX);
     if (watched(ARG(0))) watch_log("unlock", ARG(0), 0, c, m);
     mutex_unlock(m);
@@ -912,8 +926,8 @@ void hos_event_signal(uint64_t guest_event) { event_signal(obj(guest_event, K_EV
 
 HLE(_ZN2nn2os15InitializeEventEPNS0_9EventTypeEbNS0_14EventClearModeE) { event_init(ARG(0), (int)(ARG(1) & 1), (int)ARG(2)); }
 HLE(_ZN2nn2os13FinalizeEventEPNS0_9EventTypeE) { drop(ARG(0)); }
-HLE(_ZN2nn2os11SignalEventEPNS0_9EventTypeE) { event_signal(obj(ARG(0), K_EVENT)); }
-HLE(_ZN2nn2os10ClearEventEPNS0_9EventTypeE) { event_clear(obj(ARG(0), K_EVENT)); }
+HLE(_ZN2nn2os11SignalEventEPNS0_9EventTypeE) { HLR_BD(hlb_event_set); event_signal(obj(ARG(0), K_EVENT)); }
+HLE(_ZN2nn2os10ClearEventEPNS0_9EventTypeE) { HLR_BD(hlb_event_clear); event_clear(obj(ARG(0), K_EVENT)); }
 
 /* HOS_WAIT_LOG=1 (diagnostic): event waits by guest caller and thread every 5 s (count, total, longest), the
    longest first: what a thread blocks on */
@@ -1453,7 +1467,7 @@ HLE(_ZN2nn2os11SystemEventC2ENS0_14EventClearModeEb) { event_init(ARG(0), 0, (in
 HLE(_ZN2nn2os11SystemEventD2Ev) { drop(ARG(0)); }
 
 /* ---- the remaining waits on the HLE's objects ----------------------------------------------------------------- */
-HLE(_ZN2nn2os9WaitEventEPNS0_9EventTypeE) { event_wait(obj(ARG(0), K_EVENT), 0, 0); }
+HLE(_ZN2nn2os9WaitEventEPNS0_9EventTypeE) { HLR_BD(hlb_event_wait); event_wait(obj(ARG(0), K_EVENT), 0, 0); }
 HLE(_ZN2nn2os12TryWaitEventEPNS0_9EventTypeE) { RET(event_wait(obj(ARG(0), K_EVENT), 0, 1)); }
 HLE(_ZN2nn2os14TimedWaitEventEPNS0_9EventTypeENS_8TimeSpanE) {
     RET(event_wait(obj(ARG(0), K_EVENT), (int64_t)ARG(1) > 0 ? (int64_t)ARG(1) : 1, (int64_t)ARG(1) <= 0));

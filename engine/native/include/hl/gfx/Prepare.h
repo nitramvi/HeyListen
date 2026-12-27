@@ -151,8 +151,10 @@ struct PrepareInputs {
     uint16_t cluster_count = 0;         ///< read when cluster and kinds bit 2 is clear
 };
 
-/// What it writes and calls.
-struct PrepareOutputs {
+/// What it writes and calls: every field but the two arrays of binds and textures (PrepareOutputs below), which are read
+/// up to their counts only. The head is what a call that is left to the translation resets (b2-host: the arrays are
+/// 2.5 KB, which a default construction, a "none" copy and a return by value each wrote again at every call).
+struct PrepareOutputsHead {
     PrepareRoute route = PrepareRoute::NoMaterial;
     uint32_t result = 0;                ///< the function's w0 (bit 0: go on)
     // The state step: the block's render state as it leaves it, and whether it records it.
@@ -172,23 +174,6 @@ struct PrepareOutputs {
     uint32_t block_binding = 0;
     bool word_written[5] = {};          ///< binding words 0, 3 and 4 recorded when they changed (their buffers bound)
     uint32_t words[5] = {};
-    /// The uniform buffer binds, in order: stage, slot (as the register holds it), address, size.
-    struct Bind {
-        uint32_t stage = 0;
-        uint64_t slot = 0, address = 0, size = 0;
-    };
-    Bind binds[12];
-    /// The texture binds, in order: a handle asked for each texture (texture id, sampler id as the registers hold them),
-    /// then its stages and slots.
-    struct Texture {
-        bool deferred = false;          ///< mode bit 7: BindTexturesDeferred of the handle at entry, no handle asked
-        uint64_t entry = 0;
-        uint64_t texture = 0, sampler = 0;
-        uint32_t stages = 0;
-        uint32_t stage[3] = {};
-        uint64_t slot[3] = {};
-    };
-    Texture textures[30];
     uint32_t texture_count = 0;
     uint32_t bind_count = 0;
     uint32_t tail_binds = 0;            ///< binds[tail_binds..] are the per-drawable block's, after the textures
@@ -200,6 +185,28 @@ struct PrepareOutputs {
     uint16_t applied_mask = 0;
     bool marked = false;                ///< the command buffer object's mark byte is set
     bool call_list = false;             ///< the material entry's pre-recorded list is called
+};
+
+/// What it writes and calls. `binds` and `textures` are left as the stack has them: an entry is written whole when it is
+/// claimed (bind_count / texture_count count them) and read only below its count. `decide()` by value gives a copy.
+struct PrepareOutputs : PrepareOutputsHead {
+    /// The uniform buffer binds, in order: stage, slot (as the register holds it), address, size.
+    struct Bind {
+        uint32_t stage;
+        uint64_t slot, address, size;
+    };
+    Bind binds[12];
+    /// The texture binds, in order: a handle asked for each texture (texture id, sampler id as the registers hold them),
+    /// then its stages and slots.
+    struct Texture {
+        bool deferred;                  ///< mode bit 7: BindTexturesDeferred of the handle at entry, no handle asked
+        uint64_t entry;
+        uint64_t texture, sampler;
+        uint32_t stages;
+        uint32_t stage[3];
+        uint64_t slot[3];
+    };
+    Texture textures[30];
 };
 
 /// Where the commands point (BindProgram's object is the recording context's +0x188: PrepareInputs::context).
@@ -224,6 +231,9 @@ public:
     }
     /// `state_step`: take the state step natively (else a call that needs it is left, route StateChanged).
     static PrepareOutputs decide(const PrepareInputs& in, bool state_step = true);
+    /// The same into `out`, which may hold anything (its head is set whole, its arrays are written as they are claimed): no
+    /// 2.5 KB construction and return copy a call. What a caller reads of `out` is the same.
+    static void decide_into(const PrepareInputs& in, bool state_step, PrepareOutputs& out);
     /// The state step alone: `s` as the step leaves it; true when it records the render state.
     static bool apply_state(PrepareState& s, uint8_t key, uint8_t state_bits, uint32_t mode, uint64_t flags,
                             uint8_t blend_target_mask, const MaterialState& m);

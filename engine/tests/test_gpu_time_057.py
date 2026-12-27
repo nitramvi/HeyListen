@@ -10,7 +10,7 @@
 - vk_memory.cpp mirrors_give_back: RX_VK_MIRROR_VRAM_FREE (off by default) judges the 80% VRAM rule by what the process holds less
   the free space in VMA's blocks (as the textures' budget does). RX_VK_MIRROR_STICKY (off by default) keeps a mirror made again soon after it went, against the
   VRAM rule only (not past kLongIdle, not when the mirrors' own budget is short); mirror_make counts such mirrors.
-- RX_VK_BARRIER_TRUST / RX_VK_GAME_BARRIER_NARROW (off by default): the engine's pass-start and dispatch barriers trust the game's
+- RX_VK_BARRIER_TRUST (off by default) / RX_VK_GAME_BARRIER_NARROW (on by default since GATE2; =0 off): the engine's pass-start and dispatch barriers trust the game's
   barriers since the trust point; the game's ORDER_FRAGMENTS (+ INVALIDATE_TEXTURE) barriers wait in the fragment stages only.
 - vk_replay.cpp / vk_gprof.cpp: the GPU's busy tail before a late-page wait (diagnostic, always on; by label with
   RX_VK_PASS_TIMING).
@@ -69,10 +69,10 @@ def main():
     need(after.index("last_barrier_cmd_work = all_work_slot(cmd).load") > 0, "vk_texture.cpp: the count taken after the barrier is recorded")
     need("thread_local uint64_t last_barrier_cmd_work" in tex, "vk_texture.cpp: the count is the recording thread's")
 
-    # (RX_VK_BARRIER_TRUST, RX_VK_GAME_BARRIER_NARROW: off by default; the trust point set by every barrier, reset per recording)
-    for name in ("barrier_trust_on", "game_barrier_narrow_on"):
-        b = body(tex, f"bool {name}() {{")
-        need("env_on(" in b, f"vk_texture.cpp: {name} off by default")
+    # (RX_VK_BARRIER_TRUST off by default, RX_VK_GAME_BARRIER_NARROW on by default with =0 to turn it off; the trust point set by
+    # every barrier, reset per recording)
+    need("env_on(" in body(tex, "bool barrier_trust_on() {"), "vk_texture.cpp: barrier_trust_on off by default")
+    need("!e || atoi(e) != 0" in body(tex, "bool game_barrier_narrow_on() {"), "vk_texture.cpp: game_barrier_narrow_on on by default, =0 off")
     need(body(tex, "bool env_on(const char* name) {").count("e && atoi(e) != 0") == 1, "vk_texture.cpp: env_on")
     need("note_trust_point(cmd);   // (TICK-057)" in fb, "vk_texture.cpp: a full barrier is a trust point")
     gfb = body(tex, "void game_fragment_barrier(VkCommandBuffer cmd) {")

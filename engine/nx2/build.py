@@ -839,7 +839,8 @@ def main():
         with open(PGO, "rb") as f:
             hot_fl = hot_fl + ["-fprofile-instr-use=" + PGO, "-DHOOKSHOT_PROFILE_SHA1=" + hashlib.sha1(f.read(), usedforsecurity=False).hexdigest()[:16]]
     jobs = [(cc, s, os.path.join(obj_dir, os.path.basename(s)[:-2] + ".o"),
-             hot_fl if os.path.basename(s).startswith("code_hot") else fl,
+             (hot_fl if os.path.basename(s).startswith("code_hot") else fl) +
+             (["-DA64_LIFT_ATOMIC_LOG"] if STORE_LOG and os.path.basename(s).startswith("code_") else []),   # (REPLAY2: nx2/rtgen.py ALOG_OVERRIDE, lifted chunks only)
              shim_deps if os.path.dirname(s) == NX2_RT else deps) for s in srcs]
     # (issue 624) what the game code's object keys are made of, as short fingerprints: two builds' logs side by side say which part
     # changed when an update compiled everything again (the headers, the flags, the profile, or the lifted code itself)

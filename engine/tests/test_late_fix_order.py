@@ -71,7 +71,7 @@ def main():
     take = function(mem, "bool take_capture(std::unique_ptr<Capture> c, uint64_t value, uint64_t completed) {")
     need("late_fix_push(std::move(f));" in take and "late_fixes.push_back" not in take, "take_capture: the fix registered by late_fix_push")
 
-    first = mem.index("struct LateFix {")
+    first = mem.index("struct LfrRead {")
     last = mem.index("void memory_late_fix_wait_range(uint64_t guest, uint64_t n) {")
     parts = mem[first:last] + function(mem, "void memory_late_fix_wait_range(uint64_t guest, uint64_t n) {")
     need("late_fixes.front()" not in parts, "the fixes are applied by value, not from the front only")
@@ -106,6 +106,9 @@ void late_fix_wake(uint64_t v) { woken = std::max(woken, v); }
 uint64_t gpu_done = 0, waited_for = 0;
 void vk_timeline_wait_sent(uint64_t v) { waited_for = v; gpu_done = std::max(gpu_done, v); }
 uint64_t vk_timeline_completed() { return gpu_done; }
+uint32_t page_gen(uint64_t) { return 0; }   // (RECRUN8: the diag's, RX_VK_LFR_DIAG)
+void rbring_describe(uint64_t, uint64_t, char* out, size_t) { out[0] = 0; }   // (RECRUN9: the diag's ring line)
+template <class... A> void logf(const char*, A&&...) {}
 
 PARTS
 

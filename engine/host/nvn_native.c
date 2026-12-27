@@ -1550,6 +1550,34 @@ static cmd_rec *cmd_host(nvn_cmd *o) {
 }
 static volatile LONG64 seg_bytes, seg_count;   /* (the command buffers' segments, for the recordings' log line) */
 static void refs_abandon(const uint64_t *refs, uint32_t n);   /* (HOS_NVN_CALL_REF: below) */
+/* (b2-host, HL_REC_SPARE_SEG, on by default; 0: off) The segment of a command buffer let go stays with the thread for the next one it
+   gets: a command buffer starts at 64 KiB and regrows by doubling with a copy of what it holds (cmd_reserve_rec), and 37 % of the
+   samples of the guest function that calls CallCommands (rank 35, 0x806688c0) were that copy, under inline_recording: the buffers a job
+   initializes each frame grow to the size the last ones had, again. A segment's capacity is nowhere in what the game or the replay sees (the
+   records and the accounting are the same bytes); the thread holds one at most (the larger of those let go), and a buffer takes it only when
+   the first records fit and it is at most SPARE_MAX, so no more memory is held than the pool kept for it before. */
+#define SPARE_MAX ((size_t)4 << 20)
+static _Thread_local struct { uint8_t *seg; size_t cap; } t_spare;
+static int spare_on(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *e = getenv("HL_REC_SPARE_SEG");
+        v = !(e && e[0] == '0' && !e[1]);
+    }
+    return v;
+}
+static void seg_let_go(uint8_t *seg, size_t cap) {   /* (a segment no buffer holds: to the thread's spare, or the pool) */
+    if (spare_on() && cap <= SPARE_MAX) {
+        if (!t_spare.seg || t_spare.cap < cap) {
+            uint8_t *old = t_spare.seg;
+            const size_t oldcap = t_spare.cap;
+            t_spare.seg = seg, t_spare.cap = cap;
+            seg = old, cap = oldcap;
+        }
+        if (!seg) return;
+    }
+    pool_put(seg, pool_off() ? POOL_MAX + 1 : pool_class(cap));
+}
 static void cmd_release(nvn_cmd *o) {   /* the object's slot and recording buffer back */
     cmd_rec *r = cmd_slot(o->slot);
     if (!r || r->owner != h2g(o)) {
@@ -1562,7 +1590,7 @@ static void cmd_release(nvn_cmd *o) {   /* the object's slot and recording buffe
     if (r->seg) {
         InterlockedAdd64(&seg_bytes, -(LONG64)(r->end - r->seg));
         InterlockedDecrement64(&seg_count);
-        pool_put(r->seg, pool_off() ? POOL_MAX + 1 : pool_class((size_t)(r->end - r->seg)));
+        seg_let_go(r->seg, (size_t)(r->end - r->seg));
     }
     AcquireSRWLockExclusive(&cmd_lock);
     memset(r, 0, sizeof *r);
@@ -1600,6 +1628,13 @@ NV(nvnCommandBufferSetDebugLabel) {}
 static void put_hdr(uint8_t *p, uint32_t op, uint32_t size) { nvn_op_hdr h = {op, size}; memcpy(p, &h, sizeof h); }
 static void cmd_reserve_rec(cmd_rec *o, size_t need) {
     if (o->seg && need + OP_RESERVE <= (size_t)(o->end - o->cur)) return;
+    if (!o->seg && t_spare.seg && need + OP_RESERVE <= t_spare.cap) {   /* (the segment this thread let go last: HL_REC_SPARE_SEG) */
+        o->seg = o->cur = t_spare.seg, o->end = t_spare.seg + t_spare.cap;
+        InterlockedIncrement64(&seg_count);
+        InterlockedAdd64(&seg_bytes, (LONG64)t_spare.cap);
+        t_spare.seg = NULL, t_spare.cap = 0;
+        return;
+    }
     const size_t used = o->seg ? (size_t)(o->cur - o->seg) : 0;
     size_t cap = o->seg ? (size_t)(o->end - o->seg) : 0;
     if (!cap) cap = 64 << 10;

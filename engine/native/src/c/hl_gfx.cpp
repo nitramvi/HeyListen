@@ -22,6 +22,7 @@
 #include "hl/gfx/RecordPass.h"
 #include "hl/gfx/RenderState.h"
 #include "hl/gfx/StateCheck.h"
+#include "hl/mem/Tally.h"
 
 namespace {
 
@@ -49,7 +50,7 @@ thread_local uint32_t t_mode;
 hl::bridge::StateBridge* g_state;
 hl::gfx::NvnEntryPoints g_nvn;
 hl::gfx::StateCheck* g_state_check;
-std::atomic<uint64_t> g_state_answered{0}, g_state_left{0};
+hl::mem::Tally g_state_answered, g_state_left;
 
 struct StateCall {
     uint64_t block = 0;
@@ -228,7 +229,7 @@ DrawBridge* g_draw;
 hl::gfx::StateCheck* g_draw_check_prologue;
 hl::gfx::StateCheck* g_draw_check_submit;
 // (native: answered by way; check: compared by way. Left to the translation: by route)
-std::atomic<uint64_t> g_draw_by[4], g_draw_unprepared{0}, g_draw_out_of_range{0}, g_draw_left[5];
+hl::mem::Tally g_draw_by[4], g_draw_unprepared, g_draw_out_of_range, g_draw_left[5];
 
 struct DrawCall {
     uint64_t drawable = 0, block = 0;
@@ -371,7 +372,7 @@ extern "C" void hl_gfx_draw_check_end(void) {
 
 extern "C" int hl_gfx_draw_report(char* out, size_t cap) {
     if (!g_draw || !cap) return 0;
-    auto v = [](const std::atomic<uint64_t>& a) { return (unsigned long long)a.load(std::memory_order_relaxed); };
+    auto v = [](const hl::mem::Tally& a) { return (unsigned long long)a.load(std::memory_order_relaxed); };
     int n = std::snprintf(out, cap,
                           "draw: %s pre-recorded %llu, indexed %llu, mesh tasks %llu, nothing %llu, not prepared %llu, "
                           "out of range %llu; left to the translation: query %llu, callback %llu, clusters %llu, "
@@ -405,7 +406,7 @@ PrepareBridge* g_prep;
 bool g_prep_state;   // (the state step native: HL_GFX_PREP_STATE)
 hl::gfx::StateCheck* g_prep_check;
 // (every call by route; with the check, the translated NVN calls of the calls of each route too)
-std::atomic<uint64_t> g_prep_routes[hl::gfx::kPrepareRoutes], g_prep_nvn[hl::gfx::kPrepareRoutes];
+hl::mem::Tally g_prep_routes[hl::gfx::kPrepareRoutes], g_prep_nvn[hl::gfx::kPrepareRoutes];
 
 struct PrepCall {
     uint64_t block = 0, drawable = 0;
@@ -475,8 +476,9 @@ extern "C" int hl_gfx_prep_start(const hl_guest_host* host, const hl_gfx_host* g
 extern "C" int hl_gfx_prep_apply(uint64_t block, uint64_t drawable, uint64_t sp, uint64_t* result) {
     hl::gfx::PrepareInputs in;
     hl::gfx::PrepareHandles at;
-    g_prep->read(block, drawable, in, at);
-    const hl::gfx::PrepareOutputs out = hl::gfx::Prepare::decide(in, g_prep_state);
+    g_prep->read_fresh(block, drawable, in, at);   // (just constructed: read() would set both to their defaults again)
+    hl::gfx::PrepareOutputs out;                   // (its binds and textures are claimed entry by entry: no 2.5 KB construction)
+    hl::gfx::Prepare::decide_into(in, g_prep_state, out);
     if (out.state_recorded || out.bind_count || out.texture_count) g_prep->state_handles(block, sp, at);
     ask_handles(in, out, at);
     g_prep_routes[(int)out.route].fetch_add(1, std::memory_order_relaxed);
@@ -614,19 +616,20 @@ namespace {
 using hl::bridge::EntryWay;
 hl::bridge::KeyLoopBridge* g_var;
 bool g_var_native;
-std::atomic<uint64_t> g_var_calls{0}, g_var_entries{0}, g_var_native_calls{0}, g_var_by[(size_t)EntryWay::Count];
+hl::mem::Tally g_var_calls, g_var_entries, g_var_native_calls, g_var_by[(size_t)EntryWay::Count];
 hl::gfx::StateCheck* g_var_check;
-std::atomic<uint64_t> g_var_unchecked{0}, g_var_raced{0};
+hl::mem::Tally g_var_unchecked, g_var_raced;
 // what the native entries do that the translation did as calls out of lifted code: NVN calls (queries included) and
 // calls of the shared preparation
-std::atomic<uint64_t> g_var_commands{0}, g_var_prepares{0};
+hl::mem::Tally g_var_commands, g_var_prepares;
 // HL_GFX_TIME=1: the time (time stamp counter ticks) each way's entries cost in this function, answered natively or
 // handed to the translation, and the clock they are measured against
-std::atomic<uint64_t> g_var_ticks[(size_t)EntryWay::Count], g_var_timed[(size_t)EntryWay::Count];
+hl::mem::Tally g_var_ticks[(size_t)EntryWay::Count], g_var_timed[(size_t)EntryWay::Count];
 bool g_var_time = false;
 uint64_t g_var_tsc0 = 0;
 std::chrono::steady_clock::time_point g_var_clock0;
-std::atomic<uint64_t> g_var_method[8], g_var_method_count[8];   // (the submission methods the entries declined for, by address)
+std::atomic<uint64_t> g_var_method[8];
+hl::mem::Tally g_var_method_count[8];   // (the submission methods the entries declined for, by address)
 
 class CountingSink final : public hl::gfx::CommandSink {
 public:
