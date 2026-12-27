@@ -5785,6 +5785,7 @@ struct Pass {
     // and the attachments its load operation clears: colour i bit i, depth bit 8)
     uint32_t dw_draws = 0, disc_draws = 0, a2c_draws = 0, latez_draws = 0, blend_draws = 0;
     uint16_t load_cleared = 0;
+    bool depth_optimal = false;   // (RX_VK_DEPTH_OPTIMAL: its depth is in the attachment layout until end_pass)
 };
 TLS_OBJECT(pass, Pass)
 thread_local bool work_since_barrier = false;   // (GPU work recorded since the last full barrier: a dispatch orders after it)
@@ -5975,6 +5976,44 @@ bool pass_continues(const Targets& at) {
     return same;
 }
 
+/// (RX_VK_DEPTH_OPTIMAL=1, off by default; the idea of Longshot 20bedc6da, #2705) A pass's depth in the attachment layout, which a
+/// driver may compress and reject by, and back in GENERAL at the pass's end. Upstream keeps each texture's layout as it records;
+/// here GENERAL stays the layout of every image between passes, so the parallel replay's segments need to know nothing of each
+/// other. A pass whose draws sample the depth stays in GENERAL (begin_pass, draw_hazards).
+bool depth_optimal_on() {
+    static const bool v = [] {
+        const char* e = getenv("RX_VK_DEPTH_OPTIMAL");
+        const bool on = e && atoi(e) != 0;
+        if (on) logf("vk: RX_VK_DEPTH_OPTIMAL: a pass that does not sample its depth has it in the attachment layout");
+        return on;
+    }();
+    return v;
+}
+bool samples_depth(const Texture* depth) {
+    for (const Texture* t : gfx_sampled())
+        if (t && depth && (t == depth || t->image == depth->image)) return true;
+    return false;
+}
+void depth_layout(VkCommandBuffer cmd, const Pass& ps, bool begin) {
+    constexpr VkPipelineStageFlags2 tests = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    constexpr VkAccessFlags2 ds = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+    // (whole on its own: the barrier before the pass may have been left out or covered the attachment stages only)
+    b.srcStageMask = begin ? VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT : tests;
+    b.srcAccessMask = begin ? VK_ACCESS_2_MEMORY_WRITE_BIT : VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    b.dstStageMask = begin ? tests : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    b.dstAccessMask = begin ? ds : VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+    b.oldLayout = begin ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    b.newLayout = begin ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.image = ps.depth_tex->image;
+    b.subresourceRange = {ps.depth_tex->aspect, ps.depth_level, 1, std::min(ps.depth_layer, ps.depth_tex->layers - 1), 1};   // (texture_view's own clamp)
+    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    d.imageMemoryBarrierCount = 1;
+    d.pImageMemoryBarriers = &b;
+    vkCmdPipelineBarrier2(cmd, &d);
+}
+
 void begin_pass(VkCommandBuffer cmd, const Targets& at) {
     Pass& ps = pass();   // (hookshot, once: the accessor is a call and a thread-local read at each use (__tls_get_addr in the shared library). The same object for the thread's life: draw_begin_recording resets it in place)
     bool same = ps.open && ps.depth == at.depth_view && ps.n == at.n && ps.width == at.width &&
@@ -6029,6 +6068,11 @@ void begin_pass(VkCommandBuffer cmd, const Targets& at) {
     ps.depth = at.depth_view;
     ps.depth_tex = at.depth, ps.depth_level = at.depth_level, ps.depth_layer = at.depth_layer;
     ps.n = at.n, ps.width = at.width, ps.height = at.height;
+    ps.depth_optimal = at.depth && depth_optimal_on() && depth_aspect(at.depth_format) && !samples_depth(at.depth);
+    if (ps.depth_optimal) {
+        depth_layout(cmd, ps, true);
+        da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    }
     VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
     ri.renderArea = {{0, 0}, {at.width, at.height}};
     ri.layerCount = 1;
@@ -6645,6 +6689,10 @@ uint16_t draw_hazards(VkCommandBuffer cmd, const Program& p, const NvnState& s, 
                 break;
             }
     }
+    if (ps.open && ps.depth_optimal && samples_depth(ps.depth_tex)) {   // (RX_VK_DEPTH_OPTIMAL: from here on in GENERAL)
+        end_pass(cmd);
+        return writes;
+    }
     static const bool off = getenv("RX_VK_NO_PASS_HAZARDS") != nullptr;
     if (off || !ps.open) return writes;
     bool same = ps.depth == at.depth_view && ps.n == at.n && ps.width == at.width && ps.height == at.height;
@@ -7102,6 +7150,7 @@ void end_pass(VkCommandBuffer cmd) {
     if (!ps.open) return;
     vkCmdEndRendering(cmd);
     ps.open = false;
+    if (ps.depth_optimal) depth_layout(cmd, ps, false), ps.depth_optimal = false;
     note_pass_end(cmd);   // (before the dumps and probes below: they record work, and the next pass's barrier is then a full one)
     if (dump_on() && !dump_mesh_indirect().empty()) {
         for (const auto& [key, addr] : dump_mesh_indirect()) {
