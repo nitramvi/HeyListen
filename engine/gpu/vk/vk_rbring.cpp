@@ -93,7 +93,9 @@ std::atomic<uint64_t> learned_lo{~0ull}, learned_hi{0};   // (the span of the le
 int lfr_lag() {
     static const int v = [] {
         const char* e = getenv("RX_VK_LFR_LAG");
-        const long l = e && *e ? atol(e) : 3;   // (unset: 3, on by default; =0 turns it off)
+        // (unset: 3, on by default; =0 turns it off; arc: off on Intel, where most reads were served 4 frames old or more in play and
+        // a play with it on flickered: not proven to be the cause, but the wait it saves is not worth pointers that late)
+        const long l = e && *e ? atol(e) : dev.props.vendorID == 0x8086 ? 0 : 3;
         return l <= 0 ? 0 : (int)(l > (long)rb_ring::kMaxLag ? rb_ring::kMaxLag : l);
     }();
     return v;

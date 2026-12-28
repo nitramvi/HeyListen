@@ -5977,7 +5977,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 608
+     "line": 610
     }
    ],
    "default": "0",
@@ -5998,7 +5998,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 609
+     "line": 611
     }
    ],
    "default": "10",
@@ -6883,7 +6883,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 193
+     "line": 195
     }
    ],
    "default": "the engine's own value",
@@ -6954,7 +6954,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 264
+     "line": 266
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -6979,7 +6979,7 @@
     },
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 203
+     "line": 205
     }
    ],
    "default": "off (unset)",
@@ -7021,7 +7021,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 632
+     "line": 634
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -7126,11 +7126,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 758
+     "line": 760
     },
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 760
+     "line": 762
     }
    ],
    "default": "0",
@@ -29745,7 +29745,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 102
+     "line": 104
     }
    ],
    "default": "off (unset)",
@@ -33672,7 +33672,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 576
+     "line": 578
     }
    ],
    "default": "0",
@@ -36124,7 +36124,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 561
+     "line": 563
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -36275,7 +36275,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_rbring.cpp",
-     "line": 174
+     "line": 176
     }
    ],
    "default": "off (unset)",
