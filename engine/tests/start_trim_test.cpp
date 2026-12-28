@@ -21,5 +21,10 @@ int main() {
     check(after_s("9999", true) == 600, "ten minutes at most");
     check(worth(17000, 32000) && worth(8000, 32000), "a quarter of the RAM or more");
     check(!worth(7999, 32000) && !worth(17000, 0), "less, or the RAM not known: left alone");
+    check(scope(nullptr) == 1 && scope("") == 1 && scope("1") == 1 && scope("x") == 1 && scope("22") == 1, "the driver's blocks by default");
+    check(scope("2") == 2, "2: the whole process");
+    check(block((2ull << 20) - 1) == kSmall && block(2ull << 20) == kPipelines && block((16ull << 20) - 1) == kPipelines, "2 to 16 MB");
+    check(block(16ull << 20) == kMiddle && block((1ull << 30) - 1) == kMiddle && block(1ull << 30) == kHuge, "16 MB to 1 GB, and over");
+    check(!cold(kSmall) && cold(kPipelines) && !cold(kMiddle) && cold(kHuge), "textures and staging (the middle) stay");
     return failed != 0;
 }

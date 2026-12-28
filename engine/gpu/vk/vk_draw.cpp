@@ -12215,15 +12215,49 @@ void pcache_note_base() {
              n >> 20);
     }
 }
-/// (arc, start_trim.h) RX_VK_START_TRIM=<s>: the process's memory out of the working set once, that long after the precompile (10 on an
-/// integrated GPU, 0 never), before play instead of when Windows runs short in the middle of it
+#ifdef _WIN32
+/// (arc, start_trim.h) The process's committed private allocations outside the guest window: f(base, reserved, committed)
+template <class F> void private_blocks(F&& f) {
+    const uint64_t g0 = (uint64_t)(uintptr_t)host->guest_base(), g1 = g0 + std::max<uint64_t>(host->guest_size(), 1ull << 39);
+    MEMORY_BASIC_INFORMATION m;
+    uint64_t at = 0, base = 0, reserved = 0, committed = 0;
+    while (VirtualQuery((void*)(uintptr_t)at, &m, sizeof m)) {
+        const uint64_t lo = (uint64_t)(uintptr_t)m.BaseAddress, ab = (uint64_t)(uintptr_t)m.AllocationBase;
+        if (m.State != MEM_FREE && m.Type == MEM_PRIVATE && !(lo >= g0 && lo < g1)) {
+            if (ab != base) {
+                if (committed) f(base, reserved, committed);
+                base = ab, reserved = committed = 0;
+            }
+            reserved += m.RegionSize;
+            // (plain read-write pages alone: write-combined ones are the driver's for the GPU)
+            if (m.State == MEM_COMMIT && m.Protect == PAGE_READWRITE) committed += m.RegionSize;
+        }
+        if (lo + m.RegionSize <= at) break;
+        at = lo + m.RegionSize;
+    }
+    if (committed) f(base, reserved, committed);
+}
+#endif
+/// (arc, start_trim.h) RX_VK_START_TRIM=<s>: memory out of the working set once, that long after the precompile (10 on an integrated
+/// GPU, 0 never), before play instead of when Windows runs short in the middle of it. RX_VK_START_TRIM_SCOPE: 1 the driver's standing blocks
+/// (the default), 2 the whole process
 void start_trim_later() {
 #ifdef _WIN32
     static const int s = start_trim::after_s(getenv("RX_VK_START_TRIM"), dev.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU);
+    static const int scope = start_trim::scope(getenv("RX_VK_START_TRIM_SCOPE"));
     static std::atomic<bool> begun{false};
     const char* prepare_only = getenv("LONGSHOT_PREPARE_ONLY");
     if (!s || (prepare_only && atoi(prepare_only) != 0) || begun.exchange(true)) return;
     std::thread([] {
+        // (the blocks as the precompile leaves them: what the game's textures and buffers take afterwards is not among them)
+        std::vector<std::pair<uint64_t, uint64_t>> cold;
+        uint64_t mb[start_trim::kBlocks] = {};
+        if (scope == 1)
+            private_blocks([&](uint64_t base, uint64_t reserved, uint64_t committed) {
+                const start_trim::Block b = start_trim::block(reserved);
+                mb[b] += committed;
+                if (start_trim::cold(b)) cold.push_back({base, reserved});
+            });
         Sleep((DWORD)s * 1000);
         struct Counters {   // (PROCESS_MEMORY_COUNTERS)
             DWORD cb, faults;
@@ -12250,12 +12284,37 @@ void start_trim_later() {
             return;
         }
         const auto t0 = std::chrono::steady_clock::now();
-        const bool ok = empty(GetCurrentProcess()) != 0;
+        bool ok = true;
+        uint64_t asked = 0;
+        if (scope == 2) ok = empty(GetCurrentProcess()) != 0;
+        else
+            for (const auto& [base, reserved] : cold) {
+                MEMORY_BASIC_INFORMATION m;
+                for (uint64_t a = base; a < base + reserved && VirtualQuery((void*)(uintptr_t)a, &m, sizeof m);) {
+                    const uint64_t lo = (uint64_t)(uintptr_t)m.BaseAddress, end = lo + m.RegionSize;
+                    // (given back meanwhile, and perhaps another allocation's now: not touched)
+                    if (end <= a || (uint64_t)(uintptr_t)m.AllocationBase != base) break;
+                    // (VirtualUnlock of pages that are not locked: out of the working set, their bytes kept. It then returns 0, as it
+                    // is meant to here. 16 MB a call: the address space's lock is held for each)
+                    if (m.State == MEM_COMMIT && m.Protect == PAGE_READWRITE)
+                        for (uint64_t o = a; o < end; o += 16ull << 20) {
+                            const uint64_t n = std::min<uint64_t>(end - o, 16ull << 20);
+                            VirtualUnlock((void*)(uintptr_t)o, (SIZE_T)n);
+                            asked += n;
+                        }
+                    a = end;
+                }
+            }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         const Now after = look();
-        logf("vk: start trim (RX_VK_START_TRIM, %d s after the precompile): %s in %.0f ms: resident %llu -> %llu MB, RAM available "
-             "%llu -> %llu MB", s, ok ? "done" : "refused by Windows", ms, (unsigned long long)before.ws, (unsigned long long)after.ws,
+        logf("vk: start trim (RX_VK_START_TRIM, %d s after the precompile, scope %d): %s in %.0f ms: resident %llu -> %llu MB, RAM available "
+             "%llu -> %llu MB", s, scope, ok ? "done" : "refused by Windows", ms, (unsigned long long)before.ws, (unsigned long long)after.ws,
              (unsigned long long)before.free, (unsigned long long)after.free);
+        if (scope == 1)
+            logf("vk: start trim: %zu blocks, %llu MB asked out; at the precompile's end, private outside the game's memory: 1 GB and more %llu MB "
+                 "(out), 2 to 16 MB %llu MB (out), 16 MB to 1 GB %llu MB (left), under 2 MB %llu MB (left)", cold.size(), (unsigned long long)(asked >> 20),
+                 (unsigned long long)(mb[start_trim::kHuge] >> 20), (unsigned long long)(mb[start_trim::kPipelines] >> 20),
+                 (unsigned long long)(mb[start_trim::kMiddle] >> 20), (unsigned long long)(mb[start_trim::kSmall] >> 20));
     }).detach();
 #endif
 }
