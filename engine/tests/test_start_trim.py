@@ -23,7 +23,8 @@ def check_sources():
     if '#include "start_trim.h"' not in draw:
         problems.append("vk_draw.cpp does not include start_trim.h")
     later = block(draw, "void start_trim_later() {")
-    if 'getenv("RX_VK_START_TRIM")' not in later or "start_trim::worth(" not in later or "K32EmptyWorkingSet" not in later:
+    if 'getenv("RX_VK_START_TRIM")' not in later or "start_trim::worth(" not in later or "K32EmptyWorkingSet" not in later \
+            or "start_trim::scope(" not in later or "VirtualUnlock(" not in later:
         problems.append("start_trim_later does not ask RX_VK_START_TRIM and start_trim::worth")
     fin = block(draw, "void precompile_finished(Pre* pre) {")
     if "start_trim_later()" not in fin or "!pre->background" not in fin:
