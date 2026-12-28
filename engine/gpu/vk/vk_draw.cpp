@@ -81,6 +81,7 @@
 #include "shaders/movie_upscale_comp_spv.h"
 #include "shader_recompiler/backend/spirv/mma_layout.h"
 #include "pcache_bound.h"       // (the size the pipeline cache file may reach, and the room a save of it in play wants)
+#include "start_trim.h"        // (arc: RX_VK_START_TRIM)
 #include "precompile_save.h"   // (the pipeline cache written before the title after a long precompile)
 #include "prepare_work.h"   // (what a program of the seed costs a preparation: its progress bar)
 #include "mesh_conv.h"   // (RX_VK_MESH_CONV: the indirect mesh draws' ring slots and the batch at the game's barriers)
@@ -12214,6 +12215,50 @@ void pcache_note_base() {
              n >> 20);
     }
 }
+/// (arc, start_trim.h) RX_VK_START_TRIM=<s>: the process's memory out of the working set once, that long after the precompile (10 on an
+/// integrated GPU, 0 never), before play instead of when Windows runs short in the middle of it
+void start_trim_later() {
+#ifdef _WIN32
+    static const int s = start_trim::after_s(getenv("RX_VK_START_TRIM"), dev.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU);
+    static std::atomic<bool> begun{false};
+    const char* prepare_only = getenv("LONGSHOT_PREPARE_ONLY");
+    if (!s || (prepare_only && atoi(prepare_only) != 0) || begun.exchange(true)) return;
+    std::thread([] {
+        Sleep((DWORD)s * 1000);
+        struct Counters {   // (PROCESS_MEMORY_COUNTERS)
+            DWORD cb, faults;
+            SIZE_T peak_ws, ws, q[4], pagefile, peak_pagefile;
+        };
+        const HMODULE k32 = GetModuleHandleA("kernel32.dll");
+        const auto info = (BOOL(WINAPI*)(HANDLE, Counters*, DWORD))(void*)GetProcAddress(k32, "K32GetProcessMemoryInfo");
+        const auto empty = (BOOL(WINAPI*)(HANDLE))(void*)GetProcAddress(k32, "K32EmptyWorkingSet");
+        if (!info || !empty) return;
+        struct Now { uint64_t ws = 0, ram = 0, free = 0; };
+        const auto look = [info] {
+            Now n;
+            Counters c{sizeof c};
+            MEMORYSTATUSEX m{};
+            m.dwLength = sizeof m;
+            if (info(GetCurrentProcess(), &c, sizeof c)) n.ws = c.ws >> 20;
+            if (GlobalMemoryStatusEx(&m)) n.ram = m.ullTotalPhys >> 20, n.free = m.ullAvailPhys >> 20;
+            return n;
+        };
+        const Now before = look();
+        if (!start_trim::worth(before.ws, before.ram)) {
+            logf("vk: start trim (RX_VK_START_TRIM): not needed, %llu MB resident of %llu MB of RAM", (unsigned long long)before.ws,
+                 (unsigned long long)before.ram);
+            return;
+        }
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool ok = empty(GetCurrentProcess()) != 0;
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        const Now after = look();
+        logf("vk: start trim (RX_VK_START_TRIM, %d s after the precompile): %s in %.0f ms: resident %llu -> %llu MB, RAM available "
+             "%llu -> %llu MB", s, ok ? "done" : "refused by Windows", ms, (unsigned long long)before.ws, (unsigned long long)after.ws,
+             (unsigned long long)before.free, (unsigned long long)after.free);
+    }).detach();
+#endif
+}
 void precompile_finished(Pre* pre) {
     logf("vk: precompile: %zu graphics (%zu made, %zu not) and %zu compute pipelines built in %.0f ms%s", pre->items.size(),
          pre->made.load(), pre->failed.load(), pre->computes.size(),
@@ -12268,6 +12313,7 @@ void precompile_finished(Pre* pre) {
     if (!pre->background)   // (FOOT3: what play starts with, for a comparison of the arms)
         logf("vk: pipeline cache: %lld pipelines are new to the file when play begins (%zu made in all, %zu graphics by the precompile)",
              (long long)pcache_new_total.load(), st_pipelines.load(), pre->made.load());
+    if (!pre->background && !pre->abandoned.load()) start_trim_later();   // (not in play: the game went on without the precompile)
 }
 }  // namespace
 
