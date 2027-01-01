@@ -1975,7 +1975,7 @@ Every zone visited left its chunks for good: 59 imports (1.7 GB) after the first
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:1159`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:1155`.
 
 #### `RX_VK_ALLOW_CPU` - developer
 
@@ -2145,7 +2145,7 @@ A benchmark (RX_VK_BENCH=<present>[,<times>], default 50 times): the frame befor
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:983`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:979`.
 
 #### `RX_VK_BLOCK_RECLAIM` - developer
 
@@ -4645,7 +4645,7 @@ A replay read of a virtual GPU address (1 TB and up) across a page boundary look
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:875`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:871`.
 
 #### `RX_VK_RECORD_FLOATS` - developer
 
@@ -5365,7 +5365,7 @@ That is state shared with them that has no protection yet (docs/native-engine/re
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:1152`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:1148`.
 
 #### `RX_VK_TEST_CAP_SIGNAL` - developer
 
@@ -7705,13 +7705,13 @@ RX_VK_BC_SMALL_LAYERS=<n>: its layers (1 by default: off, no small scratch, ever
 
 #### `RX_VK_BIG_IMAGE_MB` - developer
 
-undocumented: gpu/vk/vk_vma.cpp:752 (in `big_image_bytes()`) reads it as a number: `static const uint64_t big = (uint64_t)(getenv("RX_VK_BIG_IMAGE_MB") ? std::max(0, atoi(getenv("RX_VK_BIG_IMAGE_MB")))...`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_vma.cpp:748 (in `big_image_bytes()`) reads it as a number: `static const uint64_t big = (uint64_t)(getenv("RX_VK_BIG_IMAGE_MB") ? std::max(0, atoi(getenv("RX_VK_BIG_IMAGE_MB")))...`. No comment in the source says what it changes.
 
 **Values:** a whole number. **Default:** 16.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:752`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:748`.
 
 #### `RX_VK_FIRST_UPLOAD_OWN` - developer
 
@@ -7731,7 +7731,7 @@ A texture's first upload reads every page of its storage the submit-time capture
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:574`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:570`.
 
 #### `RX_VK_IMAGE_GENERATIONS` - developer
 
@@ -7741,7 +7741,7 @@ A texture's first upload reads every page of its storage the submit-time capture
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:646`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:642`.
 
 #### `RX_VK_IMAGE_GEN_BLOCK_MB` - developer
 
@@ -7751,7 +7751,7 @@ Images made together (a zone's) mostly go together, and those that stay keep the
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:669`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:665`.
 
 #### `RX_VK_IMAGE_GEN_MB` - developer
 
@@ -7761,7 +7761,7 @@ The play sessions at 2560x1440 showed 33 blocks of 4224 MB holding 835 images of
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:665`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:661`.
 
 #### `RX_VK_LATE_DEFER_TEX` - developer
 
@@ -7785,13 +7785,13 @@ Small mip-chained textures the GPU drew are not written into guest memory a few 
 
 #### `RX_VK_NO_IMAGE_POOL` - developer
 
-undocumented: gpu/vk/vk_vma.cpp:821 (in `create_image_()`) reads it as an on/off switch: `static const bool no_pool = getenv("RX_VK_NO_IMAGE_POOL") != nullptr;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_vma.cpp:817 (in `create_image_()`) reads it as an on/off switch: `static const bool no_pool = getenv("RX_VK_NO_IMAGE_POOL") != nullptr;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:821`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:817`.
 
 #### `RX_VK_NO_WRITEBACK` - developer
 
@@ -8447,7 +8447,7 @@ RX_VK_BLOCK_SPARE_READY=<n>: the 128 MB image blocks a thread of its own keeps m
 
 #### `RX_VK_BLOCK_SPARE_WARM` - developer
 
-RX_VK_BLOCK_SPARE_WARM=<0|1|2>: what the filler does with a block it made ahead, so that the driver's first use of the block is off the frame too. Measured on the Arc 140V: vkAllocateMemory itself takes 1.6-4.6 ms and no faults; the 32832 page faults and the 80-110 ms came in the frame that first used the block, whether it was made in the frame or taken from the spares (10 minutes of Kokiri Forest with the spares and no warming: 48 of 49 blocks were spares, and 9 frames of 80 ms and more still had vram_mb +128, as before). 1: a buffer is bound to the whole block and destroyed. 2 (default): and 4 KB of it are written by the GPU in a submit of the filler's own, waited for: on the second queue of the replay's family when the device has one, else on the replay's queue under dev.present_mu. 0: the block is only allocated.
+RX_VK_BLOCK_SPARE_WARM=<0|1|2>: what the filler does with a block it made ahead, so that the driver's first use of the block is off the frame too. Measured on the Arc 140V: vkAllocateMemory itself takes 1.6-4.6 ms and no faults; the 32832 page faults and the 80-110 ms came in the frame that first used the block, whether it was made in the frame or taken from the spares (10 minutes of Kokiri Forest with the spares and no warming: 48 of 49 blocks were spares, and 9 frames of 80 ms and more still had vram_mb +128, as before). 1: a buffer is bound to the whole block and destroyed. 2 (default): and 4 KB of it are written by the GPU in a submit of the filler's own on the replay's queue (the device has one queue), under dev.present_mu, waited for with the lock released. 0: the block is only allocated.
 
 **Values:** text. **Default:** unset.
 
@@ -8603,7 +8603,7 @@ The commit the texture cache leaves free before the system's limit (default 2560
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:781`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:777`.
 
 #### `RX_VK_MIRROR` - developer
 
@@ -8843,7 +8843,7 @@ undocumented: gpu/vk/vk_draw.cpp:11729 reads it as a number: `static const unsig
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:586`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:582`.
 
 #### `RX_VK_TARGET_LAYERS_OVER` - developer
 
@@ -8883,7 +8883,7 @@ The render target pool: the most its idle images may hold (by default a twelfth 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:762`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:758`.
 
 #### `RX_VK_VRAM_MB` - player
 
@@ -16061,13 +16061,13 @@ undocumented: gpu/vk/vk_xfer.cpp:287 (in `copy_t2t()`) reads it as an on/off swi
 
 #### `RX_VK_LOG_DEDICATED` - diagnostic
 
-undocumented: gpu/vk/vk_vma.cpp:815 (in `create_image_()`) reads it as an on/off switch: `if (getenv("RX_VK_LOG_DEDICATED") && told++ < 200)`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_vma.cpp:811 (in `create_image_()`) reads it as an on/off switch: `if (getenv("RX_VK_LOG_DEDICATED") && told++ < 200)`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:815`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:811`.
 
 #### `RX_VK_LOG_DEFERRED` - diagnostic
 
@@ -18055,13 +18055,13 @@ The centre texel after every pass: `probe_<frame>.txt` at a flash (1), or `probe
 
 #### `RX_VK_TL_PROBE` - diagnostic
 
-(The timeline's probes use the second queue with RX_VK_TL_PROBE=2: then, and on a device with one queue, the replay's).
+(Stream R2, RX_VK_TL_PROBE=1, with RX_VK_TL / RX_VK_TL_S) is the GPU's late start of a piece the queue's or the piece's? Before each recording's queue submit (and, with RX_VK_PRESENT_QUEUE=1, right after it on the presents' own compute queue) a one-timestamp command buffer is submitted; where each one's timestamp falls against the piece's own start says whether a new submit reaches the GPU at once while the piece waits (the piece's own content or dependencies) or not (the queue, the driver or the OS). Logging only ----.
 
-**Values:** on or off (0, false, off, no and empty are off); the description names `2`. **Default:** off (unset).
+**Values:** on or off (0, false, off, no and empty are off); the description names `2`, `1`. **Default:** off (unset).
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_main.cpp:602` and 3 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_main.cpp:602` and 2 more places.
 
 ### Checks and validation
 
@@ -18233,7 +18233,7 @@ A buffer made for a caller that asked for its mapping and given none is returned
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:1021`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_vma.cpp:1017`.
 
 #### `RX_VK_POOL_MIRROR_CHECK` - diagnostic
 

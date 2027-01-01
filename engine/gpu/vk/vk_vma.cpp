@@ -276,9 +276,9 @@ int64_t faults_now() {
 // the 80-110 ms came in the frame that first used the block, whether it was made in the frame or taken from the spares (10 minutes
 // of Kokiri Forest with the spares and no warming: 48 of 49 blocks were spares, and 9 frames of 80 ms and more still had vram_mb
 // +128, as before). 1: a buffer is bound to the whole block and destroyed. 2 (default): and 4 KB of it are written by the GPU in
-// a submit of the filler's own, waited for: on the second queue of the replay's family when the device has one, else on the
-// replay's queue under dev.present_mu. 0: the block is only allocated. Each step's time and page faults are logged for the first
-// blocks, which says which step the driver's work hangs on.
+// a submit of the filler's own on the replay's queue (the device has one queue), under dev.present_mu, waited for with the lock
+// released. 0: the block is only allocated. Each step's time and page faults are logged for the first blocks, which says which
+// step the driver's work hangs on, and how long the submit held the replay's lock.
 int warm_mode() {
     static const int v = [] {
         const char* e = getenv("RX_VK_BLOCK_SPARE_WARM");
@@ -287,9 +287,8 @@ int warm_mode() {
     return v;
 }
 struct WarmCost {
-    double bind_ms = 0, write_ms = 0;
+    double bind_ms = 0, write_ms = 0, locked_ms = 0;   // (locked_ms: the part of write_ms with dev.present_mu held)
     int64_t bind_faults = 0, write_faults = 0;
-    const char* queue = "no";
     bool ok = false;
 };
 /// the filler's thread only
@@ -344,16 +343,12 @@ WarmCost warm(VkDevice device, VkDeviceMemory memory, const block_spare::Key& ke
                 VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
                 si.commandBufferInfoCount = 1;
                 si.pCommandBufferInfos = &cbs;
-                // (the timeline's probes use the second queue with RX_VK_TL_PROBE=2: then, and on a device with one queue, the replay's)
-                static const bool own_queue = dev.probe_queue != VK_NULL_HANDLE && !getenv("RX_VK_TL_PROBE");
-                if (own_queue) {
-                    c.queue = "second";
-                    sent = vkQueueSubmit2(dev.probe_queue, 1, &si, fence) == VK_SUCCESS;
-                } else {
-                    c.queue = "replay's";
+                const int64_t l0 = now_ns();
+                {
                     std::lock_guard pl(dev.present_mu);
                     sent = vkQueueSubmit2(dev.queue, 1, &si, fence) == VK_SUCCESS;
                 }
+                c.locked_ms = (now_ns() - l0) / 1e6;
             }
             if (sent) {
                 vkWaitForFences(device, 1, &fence, VK_TRUE, 5000000000ull);
@@ -415,8 +410,9 @@ void filler(VkDevice device) {
                 static int told = 0;
                 if (told < 12 || told % 16 == 0)
                     logf("vk: spare memory blocks: a block made ahead: allocated in %.1f ms (%lld page faults in the process meanwhile), a buffer "
-                         "bound in %.1f ms (%lld), written by the GPU in %.1f ms (%lld) on the %s queue%s", alloc_ns / 1e6, (long long)alloc_faults,
-                         w.bind_ms, (long long)w.bind_faults, w.write_ms, (long long)w.write_faults, w.queue, w.ok || !warm_mode() ? "" : ": not warmed");
+                         "bound in %.1f ms (%lld), written by the GPU in %.1f ms (%lld), %.1f ms of them with the replay's queue taken%s", alloc_ns / 1e6,
+                         (long long)alloc_faults, w.bind_ms, (long long)w.bind_faults, w.write_ms, (long long)w.write_faults, w.locked_ms,
+                         w.ok || !warm_mode() ? "" : ": not warmed");
                 told++;
             }
             ns = now_ns() - t0;
