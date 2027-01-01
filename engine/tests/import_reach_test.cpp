@@ -71,6 +71,7 @@ static void destroy_import_buffer(VkBuffer) {}
 static std::vector<std::array<uint64_t, 3>> table_sets;   // (guest_pages_set calls: lo, hi, address)
 static void guest_pages_set(uint64_t lo, uint64_t hi, uint64_t address) { table_sets.push_back({lo, hi, address}); }
 static void shadow_free(Pool&) {}
+static bool wbt_orphaning = false;   // (RX_VK_WB_TOUCH, set around a retired pool's copy: no copies here)
 static uint64_t import_chunk() { return chunk_bytes; }
 static uint64_t span_bytes;
 static uint64_t import_span() { return span_bytes; }   // (RX_VK_IMPORT_SPAN_MB=0: the planned range is the chunks of the binding alone)

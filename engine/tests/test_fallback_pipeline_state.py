@@ -42,6 +42,8 @@ struct Info {
         bool Generic(uint32_t i) const { return (mask & (1u << i)) != 0; }
     } loads;
 };
+// (arc: the fragment output guard's clamps, mma_layout.h; off here, as where the driver needs none)
+namespace Backend::SPIRV { inline bool frag_nan_guard = false; inline constexpr unsigned kFragClampSpecId = 200; }
 }
 struct Stage {
     VkShaderStageFlagBits vk_stage;
@@ -79,6 +81,11 @@ struct {
     VkDriverId driver_id = VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA;
     VkPhysicalDevice physical = VK_NULL_HANDLE;
 } dev;
+// (arc: depth clip control for NVN's -1..1 depth, off here: the viewport state stays as it was)
+struct Host { int depth_minus_w() const { return 0; } };
+static Host host_state;
+Host* host = &host_state;
+bool native_ndc() { return false; }
 void logf(const char*, ...) {}
 void pin_subgroup(VkPipelineShaderStageCreateInfo&) {}
 VkFormat vertex_format(int fmt) { return fmt == 1 ? VK_FORMAT_R32_SFLOAT : VK_FORMAT_UNDEFINED; }

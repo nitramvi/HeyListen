@@ -187,7 +187,7 @@ def stand_in_fixture(draw):
 
 def check_source():
     rows = read("gpu/vk/upscaler_rows.h")
-    need(re.search(r"enum \{ GAME = 0, DLSS = 1, DLAA = 2, FSR3 = 3, FSR4 = 4, FSR4_AA = 5, OFF = 6, kUpscalers = 7 \};", rows),
+    need(re.search(r"enum \{ GAME = 0, DLSS = 1, DLAA = 2, FSR3 = 3, FSR4 = 4, FSR4_AA = 5, OFF = 6, XESS = 7, XESS_AA = 8, kUpscalers = 9 \};", rows),
          "upscaler_rows.h: Off is not the value 6 after the saved ones (GAME..FSR4_AA keep 0 to 5)")
     step = function(rows, "inline int step_upscaler(int v, int dir, unsigned available) {")
     need("bit(OFF)" in step, "step_upscaler: Off is not always in the row")
@@ -202,7 +202,7 @@ def check_source():
     need("upscaler_off()" in function(menu, "int upscaler_mode() {") and "ur::OFF" in function(menu, "int upscaler_mode() {") and
          "upscaler_mode()" in function(menu, "int upscaler() {"),
          "upscaler(): the row does not show Off while it draws")
-    need('"Off"}' in function(menu, "const char* tx_upscaler(int) {") or '"Off"};' in function(menu, "const char* tx_upscaler(int) {"),
+    need(re.search(r'"AMD FSR 4",\s*"AMD FSR 4", "Off", "Intel XeSS", "Intel XeSS"\};', function(menu, "const char* tx_upscaler(int) {")),
          "tx_upscaler: no name for Off")
     help_text = function(menu, "const char* hn_upscaler(int v, int variant) {")
     for words in ("No upscaling network", "Render resolution", "no anti-aliasing", "glitches"):
@@ -217,7 +217,7 @@ def check_source():
     need("opts.dlss" not in function(menu, "void apply_preset(int p) {"), "apply_preset: a preset sets the Upscaler (the player's choice, Off too)")
     temporal = read("gpu/vk/vk_temporal.cpp")
     mode = function(temporal, "int temporal_mode() {")
-    need("!ur::is_dlss(v) && !ur::is_fsr4(v)) return ur::GAME" in mode,
+    need("!ur::is_dlss(v) && !ur::is_fsr4(v) && !ur::is_xess(v)) return ur::GAME" in mode,
          "temporal_mode: Off (6) would be an engine of the chain: DLSS's and FSR 4's state is not let go")
     off = function(temporal, "bool upscaler_off() {")
     for part in ("opts.dlss == ur::OFF", "!temporal_env_chosen()", "!fsr3_wanted()"):
@@ -225,7 +225,7 @@ def check_source():
     idle = function(temporal, "void temporal_idle() {")
     need("temporal_wanted()" in idle and "s.drawing->release()" in idle, "temporal_idle: DLSS and FSR 4 are not let go off the engines")
     perf = read("gpu/vk/perf_report.cpp")
-    need('"FSR 4 AA", "Off"}' in perf, "perf_report: no name for Off")
+    need('"FSR 4 AA", "Off", "XeSS", "XeSS AA"}' in perf, "perf_report: no name for Off")
 
 
 def check_dispatch():
@@ -264,7 +264,7 @@ def check_behaviour(cxx):
         source.write_text(cpp, encoding="utf-8")
         subprocess.run([cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror", str(source), "-o", str(exe)], cwd=folder, check=True)
         subprocess.run([str(exe)], cwd=folder, check=True)
-        # the row's values: the saved 0 to 5 as before, 6 Off, a value past it kept to the row's range as the load does
+        # the row's values: the saved 0 to 5 as before, 6 Off, 7 and 8 XeSS's, a value past them kept to the row's range as the load does
         rows = folder / "rows.cpp"
         rows.write_text(r'''
 #include "%s"
@@ -273,8 +273,8 @@ def check_behaviour(cxx):
 namespace ur = mkwvk::upscaler_rows;
 int main() {
     const int lo = 0, hi = ur::kUpscalers - 1;
-    for (int saved = 0; saved <= 6; saved++) if (std::min(std::max(saved, lo), hi) != saved) return 1;
-    if (std::min(std::max(7, lo), hi) != ur::OFF || std::min(std::max(-1, lo), hi) != ur::GAME) return 2;
+    for (int saved = 0; saved <= 8; saved++) if (std::min(std::max(saved, lo), hi) != saved) return 1;
+    if (ur::OFF != 6 || std::min(std::max(9, lo), hi) != ur::XESS_AA || std::min(std::max(-1, lo), hi) != ur::GAME) return 2;
     // (a build with nothing but the game's own and Off: the row has the two, one Right away from each other)
     if (ur::step_upscaler(ur::GAME, 1, ur::bit(ur::GAME)) != ur::OFF || ur::step_upscaler(ur::OFF, 1, ur::bit(ur::GAME)) != ur::GAME) return 3;
     std::puts("rows ok");
