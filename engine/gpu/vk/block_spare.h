@@ -1,23 +1,22 @@
 // Copyright (C) 2026 Sacrappy
 
-// (HeyListen arc, 1 Jan 2027) Spare memory blocks (vk_vma.cpp, RX_VK_BLOCK_SPARE). On an integrated GPU the driver hands out
-// "video" memory that is system memory, and makes it resident as it allocates: on the Arc 140V (MSI Claw 8 AI+, driver
-// 32.0.101.9261) a 128 MB block of the image pools cost 32768 + 64 page faults and 100-140 ms inside vkAllocateMemory, on the thread
-// that records the frame. VMA keeps one empty block a pool and gives the next one back; the textures sit at their budget and are
-// retired and remade all the time, so blocks empty and are asked for again: 13 blocks made and 11 given back in 3 minutes of Kokiri
-// Forest, 32 and 32 in 10 minutes, 8 and 9 of them frames of 80 ms and more (the hitch log's "page_fault" hitches of ~32.8k faults,
-// vram_mb +128 in that frame of frames.csv), and four more in the seconds after a map appears.
+// (HeyListen arc, 1 Jan 2027) Spare memory blocks (vk_vma.cpp, RX_VK_BLOCK_SPARE). On an integrated GPU the driver's "video" memory
+// is system memory, and committing it is work: on the Arc 140V (MSI Claw 8 AI+, driver 32.0.101.9261) a 128 MB block of the image
+// pools costs 32768 page faults and 50-110 ms when the GPU first uses anything on it (not in vkAllocateMemory, 0.4-5 ms), on the
+// thread that records the frame. VMA keeps one empty block a pool and gives the next one back; the textures sit at their budget
+// and are retired and remade all the time, so blocks empty and are asked for again: 32 made and 32 given back in 10 minutes of
+// Kokiri Forest, 33 frames of 80 ms and more after the first minute (the hitch log's "page_fault" hitches of ~32.8k faults, the
+// driver's heap usage +128 MB in that frame).
 //
-// So a block VMA gives back is kept here instead of freed (up to `keep`), the next block VMA asks for is one of those, and a thread of
-// its own keeps `ready` of them made ahead, so the allocation's page faults are taken off the frame. A kept block above `ready` that
-// nothing took for `idle` seconds goes back to the driver, and all of them do when the PC is short of RAM or the driver refuses an
-// allocation. The driver's work for a block comes with the GPU's first use of it, not with the allocation (measured: the allocation
-// 0.4-5 ms, the first 4 KB written 74-86 ms and the 32.8k faults), so the filler uses each block before it hands it over, and uses a
-// spare again when its last use is `refresh` old (RX_VK_BLOCK_SPARE_WARM, RX_VK_BLOCK_SPARE_REWARM_S in vk_vma.cpp). And the driver
-// undoes that work when the block's last image goes (its heap usage 128 MB down with no vkFreeMemory, and up again with the 32.8k
-// faults at the block's next image): so the filler leaves a small image of its own on each block it warmed, for as long as the
-// block lives, and warms the blocks VMA gives back that have none. (Longshot added the same idea for the Steam Deck the day before, #4559 RX_VK_VMA_BLOCK_RESERVE, in a tree this fork
-// does not have yet: its rules for what may be kept, and its giving everything back under pressure, are followed here.)
+// A block the GPU has used costs nothing again for as long as it lives, whatever is bound to it later. So a block VMA gives back
+// is kept here instead of freed (up to `keep`) and handed to VMA's next request, before any block that was not used yet; a thread
+// of its own keeps `ready` blocks made ahead and has the GPU use each (RX_VK_BLOCK_SPARE_WARM), which takes most of that work off
+// the frame, not all: about half the times the frame waits for it all the same, so the fewer blocks made new the better, and a
+// spare nothing took goes back to the driver only after `idle` seconds, minutes by default. All of them go back when the PC is
+// short of RAM or the driver refuses an allocation. Measured, ten minutes of Kokiri Forest: 33 frames of 80 ms and more with no
+// spares, 12 with blocks kept and made ahead, 6 with the ones made ahead used by the GPU first. (Longshot added the making ahead
+// for the Steam Deck the day before, #4559 RX_VK_VMA_BLOCK_RESERVE, in a tree this fork does not have yet: its rules for what
+// may be kept, and its giving everything back under pressure, are followed here.)
 //
 // Plain state, no Vulkan: tests/test_block_spare.py compiles this header and drives it.
 #pragma once
@@ -41,19 +40,19 @@ struct Rule {
     int64_t idle_ns = 0;   // (a spare above `ready` untouched this long is given back)
 };
 
-/// RX_VK_BLOCK_SPARE=<n>: spare blocks kept at most (0 off). Unset: 6 on Intel's integrated GPUs (where it was measured), 0 elsewhere.
+/// RX_VK_BLOCK_SPARE=<n>: spare blocks kept at most (0 off). Unset: 8 on Intel's integrated GPUs (where it was measured), 0 elsewhere.
 /// RX_VK_BLOCK_SPARE_READY=<n>: blocks made ahead (unset 2: after a map appears three or four blocks are asked for within half a
-/// second; never above keep). RX_VK_BLOCK_SPARE_IDLE_S=<s>: unset 30.
+/// second; never above keep). RX_VK_BLOCK_SPARE_IDLE_S=<s>: unset 600.
 inline Rule rule(const char* keep_env, const char* ready_env, const char* idle_env, uint32_t vendor_id, bool integrated) {
     Rule r;
     if (keep_env && *keep_env) r.keep = atoi(keep_env);
-    else r.keep = vendor_id == 0x8086 && integrated ? 6 : 0;
+    else r.keep = vendor_id == 0x8086 && integrated ? 8 : 0;
     if (r.keep < 0) r.keep = 0;
     if (r.keep > 64) r.keep = 64;
     r.ready = ready_env && *ready_env ? atoi(ready_env) : 2;
     if (r.ready < 0) r.ready = 0;
     if (r.ready > r.keep) r.ready = r.keep;
-    const double idle_s = idle_env && *idle_env ? atof(idle_env) : 30.0;
+    const double idle_s = idle_env && *idle_env ? atof(idle_env) : 600.0;
     r.idle_ns = (int64_t)((idle_s > 0 ? idle_s : 0) * 1e9);
     return r;
 }
@@ -77,47 +76,25 @@ public:
         Key key;
         H handle;
         int64_t since_ns;   // (when it became a spare: what idle() goes by)
-        int64_t warm_ns;    // (when the filler last had the GPU use the block; 0: it has not)
-        bool held;          // (a block VMA gave back: it has held images)
+        bool used;          // (the GPU has used the block: the driver's work for it is done)
+        bool held;          // (a block VMA gave back, for the log: such a block was used)
     };
-    /// a spare of that key, or a null handle: the one the filler had the GPU use last (with its image left on it, the driver's
-    /// work for the block is done), then one it has not used that has held images before one that has not, of equals the last
-    /// one put in. *info: the entry it was
+    /// a spare of that key, or a null handle: a block the GPU has used before one it has not, of equals the last one put in.
+    /// *info: the entry it was
     H take(const Key& key, Entry* info = nullptr) {
         size_t best = v_.size();
-        for (size_t i = 0; i < v_.size(); i++) {
-            if (!(v_[i].key == key)) continue;
-            const Entry &e = v_[i], &b = best == v_.size() ? e : v_[best];
-            if (best == v_.size() || (e.warm_ns != b.warm_ns ? e.warm_ns > b.warm_ns : e.held >= b.held)) best = i;
-        }
+        for (size_t i = 0; i < v_.size(); i++)
+            if (v_[i].key == key && (best == v_.size() || v_[i].used >= v_[best].used)) best = i;
         if (best == v_.size()) return H{};
         const H h = v_[best].handle;
         if (info) *info = v_[best];
         v_.erase(v_.begin() + (long)best);
         return h;
     }
-    /// keeps a block (given back by VMA, or made ahead) if there is room: false, the caller frees it
-    bool give(const Key& key, H handle, int keep, int64_t now_ns, int64_t warm_ns = 0, bool held = false) {
+    /// keeps a block (given back by VMA: held, or made ahead) if there is room: false, the caller frees it
+    bool give(const Key& key, H handle, int keep, int64_t now_ns, bool used = false, bool held = false) {
         if ((int)v_.size() >= keep) return false;
-        v_.push_back({key, handle, now_ns, warm_ns, held});
-        return true;
-    }
-    /// the spare the GPU used the longest ago, if that is refresh_ns ago or more (or not known): taken out into *out, for the filler
-    /// to use the block again with no lock held; put_back returns it. false: none is that old
-    bool take_stale(int64_t refresh_ns, int64_t now_ns, Entry* out) {
-        size_t best = v_.size();
-        for (size_t i = 0; i < v_.size(); i++)
-            if (now_ns - v_[i].warm_ns >= refresh_ns && (best == v_.size() || v_[i].warm_ns < v_[best].warm_ns)) best = i;
-        if (best == v_.size()) return false;
-        *out = v_[best];
-        v_.erase(v_.begin() + (long)best);
-        return true;
-    }
-    /// a spare take_stale took out, back as the last one put in (the next one taken: just used), its idle time as it was; false, no
-    /// room any more (blocks came back meanwhile): the caller frees it
-    bool put_back(const Entry& e, int keep) {
-        if ((int)v_.size() >= keep) return false;
-        v_.push_back(e);
+        v_.push_back({key, handle, now_ns, used, held});
         return true;
     }
     int count(const Key& key) const {
