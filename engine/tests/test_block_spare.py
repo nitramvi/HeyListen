@@ -41,9 +41,11 @@ int main() {
     CHECK(rule("2", "9", nullptr, 0, false).ready == 2 && rule("-3", nullptr, nullptr, 0x8086, true).keep == 0 && rule("999", nullptr, nullptr, 0, false).keep == 64);
     CHECK(rule("4", "-1", "-2", 0, false).ready == 0 && rule("4", "-1", "-2", 0, false).idle_ns == 0);
     // a block: the pools' size exactly, a plain chain, and the rule on
-    CHECK(block_wanted(r, 128 * MB, 128 * MB, true));
-    CHECK(!block_wanted(r, 128 * MB, 128 * MB, false) && !block_wanted(r, 64 * MB, 128 * MB, true) && !block_wanted(r, 288 * MB, 128 * MB, true));
-    CHECK(!block_wanted(rule("0", nullptr, nullptr, 0x8086, true), 128 * MB, 128 * MB, true));
+    CHECK(block_wanted(r, 128 * MB, 128 * MB, true, false));
+    CHECK(!block_wanted(r, 128 * MB, 128 * MB, false, false) && !block_wanted(r, 64 * MB, 128 * MB, true, false) &&
+          !block_wanted(r, 288 * MB, 128 * MB, true, false));
+    CHECK(!block_wanted(r, 128 * MB, 128 * MB, true, true));   // (a type the CPU can map: VMA may have left it mapped)
+    CHECK(!block_wanted(rule("0", nullptr, nullptr, 0x8086, true), 128 * MB, 128 * MB, true, false));
     // take and give
     const Key a{3, 128 * MB, 2}, b{4, 128 * MB, 2}, c{3, 128 * MB, 0};
     CHECK(a == a && !(a == b) && !(a == c));
@@ -67,6 +69,21 @@ int main() {
     // the filler stops at the room there is
     const Rule r2 = rule("2", "2", nullptr, 0, false);
     CHECK(s.wants(a, r2) && s.give(a, 41, r2.keep, 0) && s.wants(a, r2) && s.give(b, 42, r2.keep, 0) && !s.wants(a, r2));
+    // the filler's next key: the one with the fewest spares that wants one; nothing when every key has its ready ones or there is no room
+    Spares<int> f;
+    const Key keys[3] = {a, b, c};
+    const Rule r6 = rule("6", "2", nullptr, 0, false);
+    CHECK(f.next_wanted(keys, 0, r6) == nullptr && f.next_wanted(keys, 3, r6) == &keys[0]);
+    CHECK(f.give(a, 51, r6.keep, 0) && f.next_wanted(keys, 3, r6) == &keys[1]);          // (b and c have none: the first of them)
+    CHECK(f.give(b, 52, r6.keep, 0) && f.next_wanted(keys, 3, r6) == &keys[2]);
+    CHECK(f.give(c, 53, r6.keep, 0) && f.next_wanted(keys, 3, r6) == &keys[0]);          // (one each: round again)
+    CHECK(f.give(a, 54, r6.keep, 0) && f.give(b, 55, r6.keep, 0) && f.next_wanted(keys, 3, r6) == &keys[2]);
+    CHECK(f.give(c, 56, r6.keep, 0) && f.next_wanted(keys, 3, r6) == nullptr);           // (two each, and full)
+    CHECK(f.take(b) == 55 && f.next_wanted(keys, 3, r6) == &keys[1] && f.next_wanted(keys, 1, r6) == nullptr);
+    CHECK(f.next_wanted(keys, 3, rule("6", "0", nullptr, 0, false)) == nullptr);        // (nothing made ahead)
+    // everything back at once (the PC short of RAM, the driver out of memory)
+    std::vector<int> all = f.drain();
+    CHECK(all.size() == 5 && f.total() == 0 && f.take(a) == 0 && f.drain().empty());
     if (!fails) std::printf("PASS the state\n");
     return fails;
 }
@@ -107,16 +124,32 @@ def main():
     assert "if (n->sType != VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO) return false;" in chain, \
         "an allocation tied to an object (dedicated, imported, exported) could be kept"
     al = function(vma, "VKAPI_ATTR VkResult VKAPI_CALL allocate(VkDevice device, const VkMemoryAllocateInfo* ai, const VkAllocationCallbacks* cb, VkDeviceMemory* out) {")
-    assert "block_spare::block_wanted(rule(), ai->allocationSize, kImageBlock, plain_chain(ai, &flags))" in al, "not only the pools' blocks"
-    assert al.index("spares.take(key)") < al.index("const VkResult r = vkAllocateMemory(device, ai, cb, out);"), "a spare is not tried first"
+    assert "block_spare::block_wanted(rule(), ai->allocationSize, kImageBlock, plain_chain(ai, &flags), mappable(ai->memoryTypeIndex))" in al, \
+        "not only the pools' blocks of a type the CPU cannot map"
+    i_take = al.index("spares.take(key)")
+    i_make = al.index("VkResult r = vkAllocateMemory(device, ai, cb, out);", i_take)
+    assert i_take < i_make, "a spare is not tried first"
     assert "known[*out] = key;" in al, "a block made in the frame is not noted, so it could never be kept"
+    assert al.count("r == VK_ERROR_OUT_OF_DEVICE_MEMORY || r == VK_ERROR_OUT_OF_HOST_MEMORY") == 2 and al.count("all = drain_locked();") == 2 and \
+        al.count("if (!all.empty()) r = vkAllocateMemory(device, ai, cb, out);") == 2, \
+        "an allocation the driver refuses does not get the spares' memory back and a second try"
+    mp = function(vma, "bool mappable(uint32_t type) {")
+    assert "VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT" in mp, "the memory type's properties are not looked at"
+    ci = function(vma, "static bool create_image_(const VkImageCreateInfo& ci, VkImage& image, VmaAllocation& allocation, bool dedicated, bool target) {")
+    assert "if (spare::drain(dev.device) && vmaCreateImage(vma, &ci, &ai, &image, &allocation, nullptr) == VK_SUCCESS) return true;" in ci, \
+        "an image the driver refuses is not tried again with the spares given back"
     kp = function(vma, "bool keep(VkDeviceMemory memory, const VkAllocationCallbacks* cb) {")
     assert "if (it == known.end()) return false;" in kp and "known.erase(it);" in kp, "a block not made through here could be kept, or a freed one stays noted"
+    assert "ram_to_spare() && spares.give(" in kp, "a block is kept with the PC short of RAM"
     fl = function(vma, "void filler(VkDevice device) {")
-    assert "ram_to_spare()" in fl and "spares.idle(rule(), now)" in fl and "hold_until = now_ns() + 10000000000LL;" in fl, \
-        "the filler does not mind the RAM, the idle spares or a refused allocation"
+    assert "spares.idle(rule(), now)" in fl and "hold_until = now_ns() + 10000000000LL;" in fl, "the filler does not mind the idle spares or a refused allocation"
+    assert "if (!ram) {" in fl and "drain_locked()" in fl and "ram && now >= hold_until ? spares.next_wanted(fill_keys, fill_nkeys, rule()) : nullptr" in fl, \
+        "short of RAM the filler still makes blocks, or keeps the spares"
     i_unlock, i_alloc = fl.index("lk.unlock();"), fl.index("vkAllocateMemory(device, &ai, nullptr, &m);")
     assert i_unlock < i_alloc < fl.index("lk.lock();", i_alloc), "the filler allocates with the lock held: the frame would wait for it"
+    # (no lost wake-up: the only wait is the one taken when, looked at under the lock, there is nothing to do)
+    assert fl.count("cv.wait_for(") == 1 and fl.index("if (out.empty() && !want) {") < fl.index("cv.wait_for(") < fl.index("lk.unlock();"), \
+        "the filler can sleep with a block to make (a request that came while it was in the driver)"
     print("PASS the wiring")
 
 

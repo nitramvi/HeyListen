@@ -8164,7 +8164,7 @@
     },
     {
      "path": "host/nvn_native.c",
-     "line": 3577
+     "line": 3578
     }
    ],
    "default": "unset",
@@ -8306,7 +8306,7 @@
    "files": [
     {
      "path": "host/nvn_native.c",
-     "line": 2875
+     "line": 2876
     }
    ],
    "default": "unset",
@@ -9992,7 +9992,7 @@
    "files": [
     {
      "path": "host/nvn_native.c",
-     "line": 2641
+     "line": 2642
     }
    ],
    "default": "0",
@@ -11456,7 +11456,7 @@
     },
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 867
+     "line": 930
     },
     {
      "path": "host/hos_hostsplit.c",
@@ -12893,7 +12893,7 @@
    "files": [
     {
      "path": "host/nvn_native.c",
-     "line": 2415
+     "line": 2416
     }
    ],
    "default": "unset",
@@ -12935,7 +12935,7 @@
    "files": [
     {
      "path": "host/nvn_native.c",
-     "line": 3232
+     "line": 3233
     }
    ],
    "default": "off (unset)",
@@ -13191,7 +13191,7 @@
    "files": [
     {
      "path": "host/nvn_native.c",
-     "line": 4221
+     "line": 4222
     }
    ],
    "default": "off (unset)",
@@ -13254,7 +13254,7 @@
    "files": [
     {
      "path": "host/nvn_native.c",
-     "line": 3026
+     "line": 3027
     }
    ],
    "default": "unset",
@@ -13275,12 +13275,12 @@
    "files": [
     {
      "path": "host/nvn_native.c",
-     "line": 3031
+     "line": 3032
     }
    ],
    "default": "unset",
    "values": "text",
-   "explanation": "undocumented: host/nvn_native.c:3031 (in `watch_draw()`) reads it as a text value: `const char *only = getenv(\"HOS_NVN_WATCH_DRAW_THREAD\");`. No comment in the source says what it changes.",
+   "explanation": "undocumented: host/nvn_native.c:3032 (in `watch_draw()`) reads it as a text value: `const char *only = getenv(\"HOS_NVN_WATCH_DRAW_THREAD\");`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -13296,7 +13296,7 @@
    "files": [
     {
      "path": "host/nvn_native.c",
-     "line": 2692
+     "line": 2693
     }
    ],
    "default": "0",
@@ -13317,7 +13317,7 @@
    "files": [
     {
      "path": "host/nvn_native.c",
-     "line": 2949
+     "line": 2950
     }
    ],
    "default": "0",
@@ -15622,7 +15622,7 @@
     },
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 370
+     "line": 432
     }
    ],
    "default": "unset",
@@ -21689,7 +21689,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 982
+     "line": 1045
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -22986,12 +22986,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 576
+     "line": 638
     }
    ],
    "default": "16",
    "values": "a whole number",
-   "explanation": "undocumented: gpu/vk/vk_vma.cpp:576 (in `big_image_bytes()`) reads it as a number: `static const uint64_t big = (uint64_t)(getenv(\"RX_VK_BIG_IMAGE_MB\") ? std::max(0, atoi(getenv(\"RX_VK_BIG_IMAGE_MB\")))...`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_vma.cpp:638 (in `big_image_bytes()`) reads it as a number: `static const uint64_t big = (uint64_t)(getenv(\"RX_VK_BIG_IMAGE_MB\") ? std::max(0, atoi(getenv(\"RX_VK_BIG_IMAGE_MB\")))...`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -23028,7 +23028,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 806
+     "line": 869
     }
    ],
    "default": "off (unset)",
@@ -23174,7 +23174,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 211
+     "line": 212
     }
    ],
    "default": "unset",
@@ -23195,7 +23195,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 217
+     "line": 218
     }
    ],
    "default": "unset",
@@ -23216,7 +23216,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 214
+     "line": 215
     }
    ],
    "default": "unset",
@@ -25692,7 +25692,7 @@
     },
     {
      "path": "host/nvn_native.c",
-     "line": 2406
+     "line": 2407
     }
    ],
    "default": "unset",
@@ -28899,7 +28899,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 605
+     "line": 667
     }
    ],
    "default": "off (unset)",
@@ -28920,7 +28920,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 398
+     "line": 460
     }
    ],
    "default": "the engine's own value",
@@ -28941,7 +28941,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 470
+     "line": 532
     }
    ],
    "default": "unset",
@@ -28962,7 +28962,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 493
+     "line": 555
     }
    ],
    "default": "64",
@@ -28983,7 +28983,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 489
+     "line": 551
     }
    ],
    "default": "512",
@@ -29996,7 +29996,7 @@
     },
     {
      "path": "host/nvn_native.c",
-     "line": 3118
+     "line": 3119
     }
    ],
    "default": "off (unset)",
@@ -30143,12 +30143,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 639
+     "line": 701
     }
    ],
    "default": "off (unset)",
    "values": "on or off (0, false, off, no and empty are off)",
-   "explanation": "undocumented: gpu/vk/vk_vma.cpp:639 (in `create_image_()`) reads it as an on/off switch: `if (getenv(\"RX_VK_LOG_DEDICATED\") && told++ < 200)`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_vma.cpp:701 (in `create_image_()`) reads it as an on/off switch: `if (getenv(\"RX_VK_LOG_DEDICATED\") && told++ < 200)`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -30961,7 +30961,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 844
+     "line": 907
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -32738,12 +32738,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 645
+     "line": 707
     }
    ],
    "default": "off (unset)",
    "values": "on or off (0, false, off, no and empty are off)",
-   "explanation": "undocumented: gpu/vk/vk_vma.cpp:645 (in `create_image_()`) reads it as an on/off switch: `static const bool no_pool = getenv(\"RX_VK_NO_IMAGE_POOL\") != nullptr;`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_vma.cpp:707 (in `create_image_()`) reads it as an on/off switch: `static const bool no_pool = getenv(\"RX_VK_NO_IMAGE_POOL\") != nullptr;`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -36556,7 +36556,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 698
+     "line": 761
     }
    ],
    "default": "unset",
@@ -39281,7 +39281,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 410
+     "line": 472
     }
    ],
    "default": "off (unset)",
@@ -39407,7 +39407,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 975
+     "line": 1038
     }
    ],
    "default": "0",
@@ -40609,7 +40609,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 586
+     "line": 648
     }
    ],
    "default": "0",

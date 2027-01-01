@@ -10,7 +10,9 @@
 //
 // So a block VMA gives back is kept here instead of freed (up to `keep`), the next block VMA asks for is one of those, and a thread of
 // its own keeps `ready` of them made ahead, so the allocation's page faults are taken off the frame. A kept block above `ready` that
-// nothing took for `idle` seconds goes back to the driver.
+// nothing took for `idle` seconds goes back to the driver, and all of them do when the PC is short of RAM or the driver refuses an
+// allocation. (Longshot added the same idea for the Steam Deck the day before, #4559 RX_VK_VMA_BLOCK_RESERVE, in a tree this fork
+// does not have yet: its rules for what may be kept, and its giving everything back under pressure, are followed here.)
 //
 // Plain state, no Vulkan: tests/test_block_spare.py compiles this header and drives it.
 #pragma once
@@ -51,11 +53,16 @@ inline Rule rule(const char* keep_env, const char* ready_env, const char* idle_e
     return r;
 }
 
-/// Whether an allocation of `size` with that chain is a block this keeps: the image pools' block size exactly, and nothing in the
-/// allocate info's chain but the flags (`plain_chain`: a dedicated, imported or exported allocation is tied to one object)
-inline bool block_wanted(const Rule& r, uint64_t size, uint64_t block_size, bool plain_chain) {
-    return r.keep > 0 && plain_chain && size == block_size;
+/// Whether an allocation of `size` with that chain is a block this keeps: the image pools' block size exactly, nothing in the
+/// allocate info's chain but the flags (`plain_chain`: a dedicated, imported or exported allocation is tied to one object), and a
+/// memory type the CPU cannot map (`mappable` false: VMA can leave a block it frees mapped, its mapping hysteresis, which the free
+/// undoes and a kept block would carry to its next owner; Longshot #4559 keeps to those types for the same reason)
+inline bool block_wanted(const Rule& r, uint64_t size, uint64_t block_size, bool plain_chain, bool mappable) {
+    return r.keep > 0 && plain_chain && !mappable && size == block_size;
 }
+
+/// The kinds of block the filler makes ahead: the first kMaxKeys seen (the textures' pool and the render targets' can differ)
+constexpr int kMaxKeys = 4;
 
 /// The spares. H is the memory handle (VkDeviceMemory); the caller holds one lock around every call
 template <class H>
@@ -90,6 +97,21 @@ public:
     int total() const { return (int)v_.size(); }
     /// whether the filler should make one more of that key
     bool wants(const Key& key, const Rule& r) const { return r.ready > 0 && count(key) < r.ready && total() < r.keep; }
+    /// the key the filler makes next: of the n keys, the one with the fewest spares that wants one; null, nothing to make
+    const Key* next_wanted(const Key* keys, int n, const Rule& r) const {
+        const Key* best = nullptr;
+        int fewest = 0;
+        for (int i = 0; i < n; i++)
+            if (wants(keys[i], r) && (!best || count(keys[i]) < fewest)) best = &keys[i], fewest = count(keys[i]);
+        return best;
+    }
+    /// every spare, to give back at once (the PC short of RAM, or the driver out of memory)
+    std::vector<H> drain() {
+        std::vector<H> out;
+        for (const auto& e : v_) out.push_back(e.handle);
+        v_.clear();
+        return out;
+    }
     /// the spares to give back: above `ready` a key, the oldest first, untouched for idle_ns
     std::vector<H> idle(const Rule& r, int64_t now_ns) {
         std::vector<H> out;
