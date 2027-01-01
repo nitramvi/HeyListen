@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "vk_internal.h"
+#include "vk_hostread.h"
 #include "rb_ring.h"
 
 namespace mkwvk {
@@ -79,6 +80,39 @@ struct Stats {
 std::atomic<int64_t> st_staged{0}, st_staged_bytes{0}, st_direct{0};
 std::atomic<int64_t> st_kept_wb{0}, st_retaken{0};   // (EXPO1: written bindings of a tainted range given their write-back; ranges taken over again)
 std::atomic<uint64_t> learned_lo{~0ull}, learned_hi{0};   // (the span of the learned ranges: a written binding outside it is not looked up)
+// ---- (RECRUN9) RX_VK_LFR_LAG=<L> (3 by default since 6 Dec, the owner's call; 0: off; 1..6): the recorders' read of a 0x40 block that waits for a late page's write-back ----
+// (memory_read_as_submitted) A 0x80 binding a program writes each frame holds two 0x40 tables of 64-bit GPU addresses (0x108c6f5000 ...; RECRUN9
+// found it with the check's dump: it is NOT the exposure meter), which the CPU never reads (the ring does not know it: no invalidate of it);
+// the recorders read it as submitted (the small-SSBO pointer scan, vk_bank.cpp): its page is a late one, and the read waits for the GPU to
+// finish the frame before (RECRUN7/8: one wait a frame, 0.8 ms, a third of piece 1's first segment). The values were the same in every frame
+// of every run so far; a lagged table is wrong for L frames when the addresses move (pool remade, zone change). Here a read that waited learns its range (lfr_table);
+// a written binding that holds the range whole stages it into the same ring, besides its write-back (which stays: every other reader of the
+// page sees what it saw); and the next reads of the range are answered from the entry the frame count says is L frames old (rb_ring::pick),
+// once the GPU has finished it, else they wait as before. A behaviour change when the table moves: the recorder scans its pointers L frames late.
+// RX_VK_LFR_CHECK=1: the old path runs, the ring's candidate is compared with the value it read (L = 1 must give no difference).
+int lfr_lag() {
+    static const int v = [] {
+        const char* e = getenv("RX_VK_LFR_LAG");
+        // (unset: 3, on by default; =0 turns it off; arc: off on Intel, where most reads were served 4 frames old or more in play and
+        // a play with it on flickered: not proven to be the cause, but the wait it saves is not worth pointers that late)
+        const long l = e && *e ? atol(e) : dev.props.vendorID == 0x8086 ? 0 : 3;
+        return l <= 0 ? 0 : (int)(l > (long)rb_ring::kMaxLag ? rb_ring::kMaxLag : l);
+    }();
+    return v;
+}
+bool lfr_check() {
+    static const bool v = getenv("RX_VK_LFR_CHECK") && atoi(getenv("RX_VK_LFR_CHECK")) != 0;
+    return v;
+}
+std::map<std::pair<uint64_t, uint64_t>, Addr> lfr_table;   // (mu) (guest, size) -> writes (bindings that hold it whole), staged, tainted, entries
+std::atomic<uint64_t> lfr_lo{~0ull}, lfr_hi{0};
+int64_t lfr_staged = 0;
+struct LfrStats {
+    std::atomic<int64_t> served{0}, no_range{0}, unsure{0}, no_entry{0}, not_done{0}, stale{0}, gone{0};
+    std::atomic<int64_t> age[5] = {};   // (frames old the served entries were: 1, 2, 3, 4, more)
+    std::atomic<int64_t> chk_new{0}, chk_equal{0}, chk_differ{0}, chk_notdone{0}, chk_none{0}, chk_gone{0}, chk_changes{0}, chk_age[5] = {};
+} lfs;
+
 constexpr unsigned kQuietReads = rb_ring::kQuietReads;
 // A range is served by the ring when its writes are exactly its staged ones, nothing else's write-back lands in it, and either a staged entry
 // exists or no program has written it at all (rb_ring::served). Without `done`: the settle value is not looked at (logs, the check's quiet ranges)
@@ -95,13 +129,7 @@ bool ring_init() {   // (mu held)
     if (vkCreateBuffer(dev.device, &bi, nullptr, &buffer) != VK_SUCCESS) return false;
     VkMemoryRequirements req;
     vkGetBufferMemoryRequirements(dev.device, buffer, &req);
-    const VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    uint32_t type = UINT32_MAX;
-    for (int pass = 0; pass < 2 && type == UINT32_MAX; pass++)   // (system memory first: the host reads it every frame)
-        for (uint32_t i = 0; i < dev.memory.memoryTypeCount && type == UINT32_MAX; i++) {
-            const VkMemoryPropertyFlags f = dev.memory.memoryTypes[i].propertyFlags;
-            if ((req.memoryTypeBits >> i & 1) && (f & want) == want && (pass || !(f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))) type = i;
-        }
+    const uint32_t type = host_read_memory_type(req.memoryTypeBits, "HL_RB_LAG");   // (vk_hostread.h: host cached first)
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
     ai.memoryTypeIndex = type;
@@ -205,6 +233,14 @@ void rbring_note_read(uint64_t guest, uint64_t size) {
 
 /// Every binding for writing (a mirror's or guest memory's, gpu_buffer_bind): the learned ranges it overlaps are marked, an exact one counted
 void rbring_note_written(uint64_t guest, uint64_t size) {
+    if (lfr_lag() && guest < lfr_hi.load(std::memory_order_relaxed) && guest + size > lfr_lo.load(std::memory_order_relaxed)) {   // (RECRUN9)
+        std::lock_guard lk(mu);
+        for (auto& [k, a] : lfr_table) {
+            if (k.first >= guest + size || k.first + k.second <= guest) continue;
+            if (k.first >= guest && k.first + k.second <= guest + size) a.writes++;   // (a written binding that holds the range whole)
+            else a.tainted = true;                                                     // (one that overlaps it in part: the range is not one to serve)
+        }
+    }
     if (!config().lag || guest >= learned_hi.load(std::memory_order_relaxed) || guest + size <= learned_lo.load(std::memory_order_relaxed)) return;
     std::lock_guard lk(mu);
     for (auto it = table.lower_bound({guest > 0x2000 ? guest - 0x2000 : 0, 0}); it != table.end() && it->first.first < guest + size; ++it) {
@@ -287,21 +323,175 @@ void rbring_flush(VkCommandBuffer cmd, uint64_t value, RbPending& pend) {
         regions.clear();
         for (; i < pending.size() && pending[i].buffer == buffer; i++) {
             const RbPending::Req& r = pending[i];
-            Addr& a = table[{r.guest, r.size}];
+            Addr& a = r.lfr ? lfr_table[{r.guest, r.size}] : table[{r.guest, r.size}];
             const uint64_t n = rb_ring::copy_bytes(a.cls, r.size);
             rb_ring::Entry e;
             e.seq = ++next_seq, e.tag = tag, e.value = value;
+            if (r.lfr) e.gen = memory_pools_gen();
             e.cum = arena_total;
             e.at = rb_ring::allocate(arena_at, arena_total, n);
             rb_ring::push(a.ents, a.n, e);
-            rb_ring::settle_at(a, value);   // (EXPO1: a range taken over again is answered once the GPU is past this submission)
+            if (lfr_diag_on()) lfr_diag_wb(r.guest, r.guest + r.size, value, 'r');   // (RECRUN8, RX_VK_LFR_DIAG)
+            if (!r.lfr) rb_ring::settle_at(a, value);   // (EXPO1: a range taken over again is answered once the GPU is past this submission)
             regions.push_back({r.offset, e.at, n});
+            if (r.lfr) lfr_staged++;
             st_staged++, st_staged_bytes += (int64_t)n;
         }
         vkCmdCopyBuffer(cmd, buffer, ring_buffer, (uint32_t)regions.size(), regions.data());
     }
     barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
     pending.clear(), pend.bytes = 0;
+}
+
+int rbring_lfr_lag() { return lfr_lag(); }
+bool rbring_lfr_check_on() { return lfr_lag() && lfr_check(); }
+
+/// A replay read of a 0x40 block that waits for a late page: the range is one to stage from now on (not one the CPU's ring knows)
+void rbring_lfr_note(uint64_t guest, uint64_t size) {
+    if (!lfr_lag() || !guest || size != 64) return;
+    std::lock_guard lk(mu);
+    if (lfr_table.size() >= 64 || table.count({guest, size}) || lfr_table.count({guest, size})) return;
+    Addr& a = lfr_table[{guest, size}];
+    a.cls = 2;
+    if (lfr_lo.load() > guest) lfr_lo = guest;
+    if (lfr_hi.load() < guest + size) lfr_hi = guest + size;
+    static int shown = 0;
+    if (shown++ < 8)
+        logf("vk: RX_VK_LFR_LAG=%d: %#llx +%llu learned from a replay read that waited for a late page (%zu ranges)%s", lfr_lag(),
+             (unsigned long long)guest, (unsigned long long)size, lfr_table.size(), lfr_check() ? " (check: the old path runs)" : "");
+}
+
+/// A binding written in a mirror (pools_mu held): each learned range it holds whole is staged too; its write-back is not changed
+void rbring_lfr_stage_bind(uint64_t guest, uint64_t size, VkBuffer buffer, VkDeviceSize offset, RbPending& pend) {
+    if (!lfr_lag() || !buffer || guest >= lfr_hi.load(std::memory_order_relaxed) || guest + size <= lfr_lo.load(std::memory_order_relaxed)) return;
+    std::lock_guard lk(mu);
+    for (auto& [k, a] : lfr_table) {
+        if (k.first < guest || k.first + k.second > guest + size) continue;
+        if (!ring_init() || pend.bytes + k.second > rb_ring::kMaxPending) return;
+        // (this binding was counted in `writes` just before) an earlier one that was not staged (a binding with no mirror): the entries before
+        // this submission's are not the range's history, none of them is handed out
+        if (a.writes != a.staged + 1) a.first_stage = next_seq + 1;
+        a.staged = a.writes;
+        a.stageable = true;
+        bool again = false;
+        for (RbPending::Req& r : pend.reqs)
+            if (r.lfr && r.guest == k.first && r.size == k.second) {
+                r.buffer = buffer, r.offset = offset + (k.first - guest), again = true;
+                break;
+            }
+        if (!again) {
+            pend.reqs.push_back({k.first, k.second, buffer, offset + (k.first - guest), true});
+            pend.bytes += k.second;
+        }
+    }
+}
+
+namespace {
+/// The entry the frame count says is lag frames old for a learned range, or -1 (why: 0 no range, 1 not to be trusted, 2 no entry, 4 stale)
+int lfr_pick(const Addr& a, int64_t c, rb_ring::Entry& e, int* why) {
+    if (!a.stageable || a.tainted || a.writes != a.staged) return *why = 1, -1;
+    const int nw = rb_ring::newest(a.ents, a.n);
+    if (nw < 0) return *why = 2, -1;
+    if (c - a.ents[nw].tag > (int64_t)lfr_lag() + 2) return *why = 4, -1;   // (nobody stages it any more: the entries are old news)
+    // (an entry staged before a pool left the table or its mirror changed is not handed out: the table may have moved, the zone load of the
+    // tour's first run gave 188 differing reads, entries 669 frames old; and none older than lag + 2 frames: the ring held only the stale one)
+    const uint64_t gen = memory_pools_gen();
+    rb_ring::Entry ok[rb_ring::kMaxEntries];
+    unsigned m = 0;
+    for (unsigned i = 0; i < a.n; i++)
+        if (a.ents[i].seq >= a.first_stage && a.ents[i].gen == gen) ok[m++] = a.ents[i];
+    const int k = rb_ring::pick(ok, m, c, (unsigned)lfr_lag(), 0);
+    if (k < 0) return *why = 2, -1;
+    if (c - ok[k].tag > (int64_t)lfr_lag() + 2) return *why = 4, -1;
+    e = ok[k];
+    return 0;
+}
+}   // namespace
+
+/// The replay's read of a 0x40 block: the ring's entry L frames old into dst, when the GPU has finished it; false: the old path (the wait)
+bool rbring_lfr_serve(uint64_t guest, uint64_t size, void* dst) {
+    if (!lfr_lag() || lfr_check() || guest >= lfr_hi.load(std::memory_order_relaxed) || guest + size <= lfr_lo.load(std::memory_order_relaxed)) return false;
+    const int64_t c = rb_frame_now();
+    rb_ring::Entry e;
+    uint64_t total;
+    {
+        std::lock_guard lk(mu);
+        const auto it = lfr_table.find({guest, size});
+        if (it == lfr_table.end()) return lfs.no_range++, false;
+        int why = 0;
+        if (lfr_pick(it->second, c, e, &why) < 0) return (why == 1 ? lfs.unsure : why == 4 ? lfs.stale : lfs.no_entry)++, false;
+        total = arena_total;
+    }
+    if (!ring_map || !rb_ring::intact(e, total, size)) return lfs.gone++, false;
+    if (e.value > vk_timeline_completed()) return lfs.not_done++, false;
+    std::memcpy(dst, ring_map + e.at, size);
+    lfs.age[std::min<int64_t>(4, std::max<int64_t>(1, c - e.tag)) - 1]++;
+    const int64_t n = ++lfs.served;
+    if (n % 2000 == 0)
+        logf("vk: lfr-lag %d: %lld reads answered from the ring (2000 last: ages 1/2/3/4+ %lld/%lld/%lld/%lld); not served so far: no range %lld, not to trust %lld, no entry %lld, "
+             "not finished %lld, stale %lld, ring gone round %lld; staged %lld", lfr_lag(), (long long)n, (long long)lfs.age[0].exchange(0), (long long)lfs.age[1].exchange(0),
+             (long long)lfs.age[2].exchange(0), (long long)(lfs.age[3].exchange(0) + lfs.age[4].exchange(0)), (long long)lfs.no_range.load(),
+             (long long)lfs.unsure.load(), (long long)lfs.no_entry.load(), (long long)lfs.not_done.load(), (long long)lfs.stale.load(), (long long)lfs.gone.load(),
+             (long long)lfr_staged);
+    return true;
+}
+
+/// RX_VK_LFR_CHECK=1, after the old path's wait: the ring's candidate against the value the read got
+void rbring_lfr_check(uint64_t guest, uint64_t size, const void* waited) {
+    if (!lfr_lag() || !lfr_check() || guest >= lfr_hi.load(std::memory_order_relaxed) || guest + size <= lfr_lo.load(std::memory_order_relaxed)) return;
+    const int64_t c = rb_frame_now();
+    rb_ring::Entry e;
+    uint64_t total;
+    uint64_t hv = 1469598103934665603ull;   // (how often the waited value moves at all: a check over a settled meter proves little)
+    for (uint64_t i = 0; i < size; i++) hv = (hv ^ ((const uint8_t*)waited)[i]) * 1099511628211ull;
+    {
+        std::lock_guard lk(mu);
+        const auto it = lfr_table.find({guest, size});
+        if (it == lfr_table.end()) return;
+        if (it->second.settle != hv) {   // (settle is unused by a learned range of this table)
+            lfs.chk_changes += it->second.settle != 0;
+            it->second.settle = hv;
+            static std::atomic<int> shown{0};
+            if (shown++ < 12) {
+                const uint32_t* w = (const uint32_t*)waited;
+                logf("vk: lfr-lag check: %#llx +%llu now reads %08x %08x %08x %08x %08x %08x %08x %08x ... (frame %lld)", (unsigned long long)guest, (unsigned long long)size,
+                     w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], (long long)c);
+            }
+        }
+        int why = 0;
+        if (lfr_pick(it->second, c, e, &why) < 0) {
+            lfs.chk_none++;
+            return;
+        }
+        total = arena_total;
+    }
+    lfs.chk_new++;
+    lfs.chk_age[std::min<int64_t>(4, std::max<int64_t>(0, c - e.tag))]++;
+    if (!ring_map || !rb_ring::intact(e, total, size)) {
+        lfs.chk_gone++;
+    } else if (e.value > vk_timeline_completed() && !rbring_wait_value(e.value, config().wait_ms)) {
+        lfs.chk_notdone++;
+    } else if (!std::memcmp(waited, ring_map + e.at, size)) {
+        lfs.chk_equal++;
+    } else {
+        lfs.chk_differ++;
+        static std::atomic<int> logged{0};
+        if (logged++ < 24) {
+            const uint32_t* w = (const uint32_t*)waited;
+            const uint32_t* r = (const uint32_t*)(ring_map + e.at);
+            unsigned i = 0;
+            while (i < size / 4 && w[i] == r[i]) i++;
+            logf("vk: lfr-lag check differs at frame %lld %#llx: first word %u waited %08x ring %08x (entry tag %lld, %lld frames old)", (long long)c,
+                 (unsigned long long)guest, i, w[i], r[i], (long long)e.tag, (long long)(c - e.tag));
+        }
+    }
+    const int64_t n = lfs.chk_new.load() + lfs.chk_none.load();
+    if (n % 1000 == 0)
+        logf("vk: lfr-lag check (lag %d), %lld reads: a new entry in %lld (equal to the waited value %lld, differ %lld, entry not done %lld, ring gone round %lld; "
+             "age in frames 0/1/2/3/4+ %lld/%lld/%lld/%lld/%lld), no entry to hand out in %lld; the waited value changed %lld times",
+             lfr_lag(), (long long)n, (long long)lfs.chk_new.load(), (long long)lfs.chk_equal.load(), (long long)lfs.chk_differ.load(), (long long)lfs.chk_notdone.load(),
+             (long long)lfs.chk_gone.load(), (long long)lfs.chk_age[0].load(), (long long)lfs.chk_age[1].load(), (long long)lfs.chk_age[2].load(), (long long)lfs.chk_age[3].load(),
+             (long long)lfs.chk_age[4].load(), (long long)lfs.chk_none.load(), (long long)lfs.chk_changes.load());
 }
 
 /// HL_RB_LAG_CHECK=1: a read of a range no program writes (answered with no wait in lag mode) before the check's entry: would the waits have changed it?

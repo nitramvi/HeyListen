@@ -48,6 +48,7 @@ void present_image(VkImage,uint32_t,uint32_t,const int*,VkImageView,bool) { pres
 void tick() {
     VkImage src=reinterpret_cast<VkImage>(uintptr_t(0xff)); const char* shots="test";
     uint32_t sw=1720,sh=720; const int* crop=nullptr; VkImageView direct_view{}; bool interpolated=false;
+    (void)pad_shot_wanted;   // (arc: cut with the setup; the controller's shot is not under test)
     /* GATE */ { capture_entries++; }
     /* PRESENT_TAIL */
 }

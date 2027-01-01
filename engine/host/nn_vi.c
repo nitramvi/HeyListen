@@ -570,10 +570,69 @@ static void speed_log(int64_t now) {
         start = now, sum_ratio = sum_step = 0, frames = 0;
     }
 }
+/* (Claw 20/12) The stall watch, HOS_STALL_MS=<ms> (100 by default; 0: off): a host thread looks every 20 ms how long since the
+   game's last present. Past that, and again at 500 ms, 1 s, 2 s and every 2 s after, it logs where the game's threads are
+   (HOS_STALL_THREADS, names with commas: sead::MainThread and BaseProcExecutor0 by default; host/hos_thread.c's hos_thread_where:
+   HeyListen.exe+<offset> and the guest lr, the guest frame chain too from 2 s) and the file call in progress (host/nn_fs.c), and
+   how long the stop lasted once the presents come back. On the MSI Claw the game stopped for 0.3 to 17.7 s with no cause in the
+   renderer's lines, one of them over a save */
+extern volatile const char *hos_fs_busy_op, *hos_fs_busy_what;
+extern volatile int64_t hos_fs_busy_since;
+int hos_thread_where(const char *name, char *out, size_t cap, int frames);
+static volatile int64_t stall_present_at;
+static DWORD WINAPI stall_watch(LPVOID arg) {
+    (void)arg;
+    const int64_t first = (int64_t)(atof(getenv("HOS_STALL_MS")) * 1e6);
+    char names[256];
+    snprintf(names, sizeof names, "%s", getenv("HOS_STALL_THREADS") ? getenv("HOS_STALL_THREADS") : "sead::MainThread,BaseProcExecutor0");
+    int64_t seen = 0, next = 0, logged_for = 0;
+    for (;;) {
+        Sleep(20);
+        const int64_t last = __atomic_load_n(&stall_present_at, __ATOMIC_ACQUIRE), now = hos_now_ns();
+        if (!last) continue;
+        if (last != seen) {
+            if (logged_for && logged_for == seen) hos_log("stall: the presents came back after %.0f ms", (last - seen) / 1e6);
+            seen = last, next = first, logged_for = 0;
+        }
+        const int64_t gap = now - last;
+        if (gap < next) continue;
+        logged_for = last;
+        next = next < 500000000LL ? 500000000LL : next < 1000000000LL ? 1000000000LL : next < 2000000000LL ? 2000000000LL : next + 2000000000LL;
+        char fsnow[200] = "none";
+        const int64_t fsat = __atomic_load_n(&hos_fs_busy_since, __ATOMIC_ACQUIRE);
+        if (fsat) {
+            const char *op = (const char *)hos_fs_busy_op, *what = (const char *)hos_fs_busy_what;
+            snprintf(fsnow, sizeof fsnow, "%s %.120s for %.0f ms", op ? op : "?", what ? what : "?", (now - fsat) / 1e6);
+        }
+        hos_log("stall: no present for %.0f ms; file call now: %s", gap / 1e6, fsnow);
+        char list[256];
+        snprintf(list, sizeof list, "%s", names);
+        for (char *tok = strtok(list, ","); tok; tok = strtok(NULL, ",")) {
+            char where[700];
+            if (hos_thread_where(tok, where, sizeof where, gap >= 2000000000LL)) hos_log("stall:   %s%s", tok, where);
+        }
+    }
+    return 0;
+}
+static void stall_note_present(int64_t now) {
+    static int on = -1;
+    if (on < 0) {
+        if (!getenv("HOS_STALL_MS")) _putenv("HOS_STALL_MS=100");
+        on = atof(getenv("HOS_STALL_MS")) > 0;
+        if (on) {
+            HANDLE h = CreateThread(NULL, 64 * 1024, stall_watch, NULL, 0, NULL);
+            if (h) CloseHandle(h), hos_log("stall: watching the presents (HOS_STALL_MS=%s, 0: off)", getenv("HOS_STALL_MS"));
+            else on = 0;
+        }
+    }
+    if (on) __atomic_store_n(&stall_present_at, now, __ATOMIC_RELEASE);
+}
 void hos_vi_native_presented(void) {
     static long long scan_n;
+    const int64_t presented_at = hos_now_ns();   /* (one clock read for the stall watch and speed_log) */
+    stall_note_present(presented_at);
     scan_dt(++scan_n);
-    speed_log(hos_now_ns());
+    speed_log(presented_at);
     {   /* HOS_FRAME_SLEEP_MS (diagnostic): slower frames, for game speed against frame rate */
         static int ms = -1;
         if (ms < 0) ms = getenv("HOS_FRAME_SLEEP_MS") ? atoi(getenv("HOS_FRAME_SLEEP_MS")) : 0;

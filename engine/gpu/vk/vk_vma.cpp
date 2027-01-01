@@ -7,6 +7,7 @@
 #define VMA_STATIC_VULKAN_FUNCTIONS 0
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
 #include "vk_internal.h"
+#include "block_spare.h"
 #include "vk_ledger.h"
 #include "vram_allowance.h"
 #include <vk_mem_alloc.h>
@@ -23,11 +24,17 @@
 #include <unordered_map>
 #ifdef _WIN32
 #include <windows.h>
+#include <psapi.h>
 #endif
 
 namespace mkwvk {
 
 VmaAllocator vma;
+uint32_t vma_alloc_flags(VmaAllocation a) {
+    VkMemoryPropertyFlags f = 0;
+    if (a && vma) vmaGetAllocationMemoryProperties(vma, a, &f);
+    return (uint32_t)f;
+}
 
 // ---- (TICK-038) allocations by kind and memory class, RX_VK_RES_LOG=1 ----
 thread_local MemKind mem_kind_tag = MemKind::Other;
@@ -181,8 +188,340 @@ void free_memory_timed(VkDevice device, VkDeviceMemory memory, const VkAllocatio
              ns / 1e6, queued ? ", off the thread that emptied it" : "", (long long)st_free_queued.load(), (long long)st_free_now.load(),
              st_free_ns.load() / 1e6, st_free_max_ns.load() / 1e6);
 }
+// ---- (HeyListen arc, 1 Jan 2027) RX_VK_BLOCK_SPARE: the image pools' blocks kept and made ahead (block_spare.h has the why) ----
+// Under VMA: the allocator's vkAllocateMemory and vkFreeMemory come here. A 128 MB block with nothing in its allocate info but the
+// flags is noted by its handle when made; given back by VMA it is kept (up to `keep`) and handed to VMA's next request of the same
+// type, size and flags, with its contents as they were (Vulkan promises nothing of new memory, and VMA unmaps a block before it
+// frees it). The filler thread keeps `ready` blocks made and has the GPU use each: the driver's work for a block (32768 page
+// faults on the Arc 140V, 50-110 ms at the block's first use) is then mostly its own, not the frame's. It makes none while the
+// PC has under 1 GB of RAM available. RX_VK_BLOCK_SPARE=0: as before
+}  // namespace
+extern const uint64_t kImageBlock;   // (the image pools' block size, below)
+namespace {
+namespace spare {
+std::mutex mu;
+std::condition_variable cv;
+block_spare::Spares<VkDeviceMemory> spares;
+std::unordered_map<VkDeviceMemory, block_spare::Key> known;   // (the blocks made through here that can be kept)
+block_spare::Key fill_keys[block_spare::kMaxKeys];            // (what the filler makes: the kinds of block seen)
+int fill_nkeys = 0;
+bool filler_started = false;
+std::atomic<int64_t> st_taken{0}, st_kept{0}, st_made{0}, st_made_ns{0}, st_made_max_ns{0}, st_idle{0}, st_missed{0}, st_drained{0};
+const block_spare::Rule& rule() {
+    static const block_spare::Rule r = [] {
+        // RX_VK_BLOCK_SPARE=<n>: the emptied 128 MB image blocks kept at most, handed to the next request instead of a new allocation
+        // (0: none kept, every block allocated and freed as it is asked for; unset: 8 on Intel's integrated GPUs, 0 elsewhere)
+        const char* keep_env = getenv("RX_VK_BLOCK_SPARE");
+        // RX_VK_BLOCK_SPARE_READY=<n>: the 128 MB image blocks a thread of its own keeps made ahead, so a frame that needs a new
+        // block does not wait for the driver (default 2, never above RX_VK_BLOCK_SPARE; 0: blocks are only kept, none made ahead)
+        const char* ready_env = getenv("RX_VK_BLOCK_SPARE_READY");
+        // RX_VK_BLOCK_SPARE_IDLE_S=<s>: a kept 128 MB image block above the ones made ahead goes back to the driver once nothing took
+        // it for this many seconds (default 600: a block given back is a block to commit again later, 50-110 ms of the driver's)
+        const char* idle_env = getenv("RX_VK_BLOCK_SPARE_IDLE_S");
+        const block_spare::Rule v = block_spare::rule(keep_env, ready_env, idle_env, dev.props.vendorID,
+                                                      dev.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU);
+        if (v.keep)
+            logf("vk: spare memory blocks: up to %d kept when emptied, %d made ahead off the frame, given back after %.0f s unused "
+                 "(RX_VK_BLOCK_SPARE=0: every block allocated and freed as it is asked for, as before)", v.keep, v.ready, v.idle_ns / 1e9);
+        else
+            logf("vk: no spare memory blocks (RX_VK_BLOCK_SPARE=<n> keeps n emptied blocks and makes some ahead; on by default on Intel's integrated GPUs)");
+        return v;
+    }();
+    return r;
+}
+int64_t now_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+bool ram_to_spare() {
+#ifdef _WIN32
+    MEMORYSTATUSEX ms{};
+    ms.dwLength = sizeof ms;
+    if (GlobalMemoryStatusEx(&ms)) return ms.ullAvailPhys >= (1024ull << 20);
+#endif
+    return true;
+}
+/// the allocate info's chain holds nothing but the flags: *flags is theirs
+bool plain_chain(const VkMemoryAllocateInfo* ai, uint32_t* flags) {
+    *flags = 0;
+    for (const VkBaseInStructure* n = (const VkBaseInStructure*)ai->pNext; n; n = n->pNext) {
+        if (n->sType != VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO) return false;
+        const VkMemoryAllocateFlagsInfo* f = (const VkMemoryAllocateFlagsInfo*)n;
+        if (f->deviceMask || (f->flags & ~(uint32_t)VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT)) return false;
+        *flags = f->flags;
+    }
+    return true;
+}
+/// whether the CPU can map that memory type (a block of such a type is not kept: block_spare.h block_wanted)
+bool mappable(uint32_t type) {
+    return type >= dev.memory.memoryTypeCount || (dev.memory.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0;
+}
+void report_locked() {
+    const int64_t n = st_taken.load() + st_missed.load();
+    static int64_t last = 0;
+    if (n < last + 16 && last) return;
+    last = n ? n : 1;
+    logf("vk: spare memory blocks: %lld asked for, %lld of them a spare (%lld had to be made in the frame); %lld kept when emptied, %lld made "
+         "ahead (%.1f ms each, %.1f the longest), %lld given back unused, %lld given back for want of memory; %d spare now",
+         (long long)n, (long long)st_taken.load(), (long long)st_missed.load(), (long long)st_kept.load(), (long long)st_made.load(),
+         st_made.load() ? st_made_ns.load() / 1e6 / st_made.load() : 0.0, st_made_max_ns.load() / 1e6, (long long)st_idle.load(),
+         (long long)st_drained.load(), spares.total());
+}
+/// the process's page faults so far (Windows; elsewhere 0): what a step of warm() cost is the difference
+int64_t faults_now() {
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS pm{};
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pm, sizeof pm)) return (int64_t)pm.PageFaultCount;
+#endif
+    return 0;
+}
+// RX_VK_BLOCK_SPARE_WARM=<0|1>: 1 (default), the filler has the GPU use a block it made ahead before it hands it over: 4 KB of a
+// buffer bound to the block, written in a submit of the filler's own on the replay's queue (the device has one) under
+// dev.present_mu, waited for with the lock released. 0: the block is only allocated. What was measured on the Arc 140V (driver
+// 32.0.101.9261, ten-minute runs of Kokiri Forest): vkAllocateMemory takes 0.4-5 ms and no page faults; the driver commits the
+// 128 MB when the GPU first uses anything on the block, 32768 faults of the process's count (that add no page to its working
+// set) and 50-95 ms, and not again for the life of the block, whatever is bound to it later (410 later uses by the filler: 0
+// faults; a small image cleared on the block, left on it or not, changes nothing). Done by the filler that work still holds the
+// frame up about half the times (something of the driver's or the kernel's that the thread recording the frame needs too):
+// frames of 80 ms and more after the first minute went from 12 to 6, not to 0. What costs nothing is a block that was already
+// used, so the spares are kept long (RX_VK_BLOCK_SPARE_IDLE_S) and such a block is handed over first. The replay's queue is
+// taken 0.0-0.1 ms by that submit in play, 17-33 ms once in the loading. Each block's times and faults are logged for the first.
+int warm_mode() {
+    static const int v = [] {
+        const char* e = getenv("RX_VK_BLOCK_SPARE_WARM");
+        return e && *e ? (atoi(e) != 0) : 1;
+    }();
+    return v;
+}
+struct WarmCost {
+    double write_ms = 0, locked_ms = 0;   // (locked_ms: the part of write_ms with dev.present_mu held)
+    int64_t write_faults = 0;
+    bool ok = false;
+};
+/// the filler's thread only
+WarmCost warm(VkDevice device, VkDeviceMemory memory, const block_spare::Key& key) {
+    WarmCost c;
+    if (!warm_mode()) return c;
+    static VkCommandPool pool = VK_NULL_HANDLE;
+    static VkCommandBuffer cb = VK_NULL_HANDLE;
+    static VkFence fence = VK_NULL_HANDLE;
+    if (!pool) {
+        VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        pi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+        pi.queueFamilyIndex = dev.queue_family;
+        VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        ai.commandBufferCount = 1;
+        VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        if (vkCreateCommandPool(device, &pi, nullptr, &pool) != VK_SUCCESS) pool = VK_NULL_HANDLE;
+        ai.commandPool = pool;
+        if (pool && vkAllocateCommandBuffers(device, &ai, &cb) != VK_SUCCESS) cb = VK_NULL_HANDLE;
+        if (cb && vkCreateFence(device, &fi, nullptr, &fence) != VK_SUCCESS) fence = VK_NULL_HANDLE;
+    }
+    if (!cb || !fence) return c;
+    VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    bi.size = key.size;
+    bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer buffer = VK_NULL_HANDLE;
+    if (vkCreateBuffer(device, &bi, nullptr, &buffer) != VK_SUCCESS) return c;
+    VkMemoryRequirements mr{};
+    vkGetBufferMemoryRequirements(device, buffer, &mr);
+    // (a buffer that does not fit this kind of block: the block is left as it is)
+    if (mr.size <= key.size && ((mr.memoryTypeBits >> key.type) & 1u) && vkBindBufferMemory(device, buffer, memory, 0) == VK_SUCCESS) {
+        const int64_t t0 = now_ns(), f0 = faults_now();
+        VkCommandBufferBeginInfo bg{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        bg.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        bool sent = vkBeginCommandBuffer(cb, &bg) == VK_SUCCESS;
+        if (sent) {
+            vkCmdFillBuffer(cb, buffer, 0, 4096, 0);
+            sent = vkEndCommandBuffer(cb) == VK_SUCCESS;
+        }
+        if (sent) {
+            VkCommandBufferSubmitInfo cbs{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
+            cbs.commandBuffer = cb;
+            VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
+            si.commandBufferInfoCount = 1;
+            si.pCommandBufferInfos = &cbs;
+            const int64_t l0 = now_ns();
+            {
+                std::lock_guard pl(dev.present_mu);
+                sent = vkQueueSubmit2(dev.queue, 1, &si, fence) == VK_SUCCESS;
+            }
+            c.locked_ms = (now_ns() - l0) / 1e6;
+        }
+        if (sent) {
+            vkWaitForFences(device, 1, &fence, VK_TRUE, 5000000000ull);
+            vkResetFences(device, 1, &fence);
+        }
+        c.write_ms = (now_ns() - t0) / 1e6, c.write_faults = faults_now() - f0;
+        c.ok = sent;
+    }
+    vkDestroyBuffer(device, buffer, nullptr);
+    return c;
+}
+/// every spare out of the table, for the caller to free with the lock released (mu held)
+std::vector<VkDeviceMemory> drain_locked() {
+    std::vector<VkDeviceMemory> out = spares.drain();
+    for (VkDeviceMemory m : out) known.erase(m);
+    st_drained += (int64_t)out.size();
+    return out;
+}
+void filler(VkDevice device) {
+    std::unique_lock lk(mu);
+    int64_t hold_until = 0;   // (after a refused allocation)
+    for (;;) {
+        // (what there is to do is looked at with the lock held before every wait: a request that came while this thread was in the
+        // driver is seen here, not lost with its notification)
+        const int64_t now = now_ns();
+        std::vector<VkDeviceMemory> out = spares.idle(rule(), now);
+        for (VkDeviceMemory m : out) known.erase(m);
+        st_idle += (int64_t)out.size();
+        const bool ram = ram_to_spare();
+        if (!ram) {   // (the PC short of RAM: the spares go back, the ones made ahead too)
+            const std::vector<VkDeviceMemory> all = drain_locked();
+            out.insert(out.end(), all.begin(), all.end());
+        }
+        const block_spare::Key* want = ram && now >= hold_until ? spares.next_wanted(fill_keys, fill_nkeys, rule()) : nullptr;
+        if (out.empty() && !want) {
+            cv.wait_for(lk, std::chrono::seconds(5));
+            continue;
+        }
+        const bool make = want != nullptr;
+        const block_spare::Key key = want ? *want : block_spare::Key{};
+        lk.unlock();
+        for (VkDeviceMemory m : out) free_memory_timed(device, m, nullptr, true);
+        VkDeviceMemory m = VK_NULL_HANDLE;
+        VkResult r = VK_SUCCESS;
+        int64_t ns = 0;
+        bool made_warm = false;   // (the block made was used by the GPU here)
+        if (make) {
+            VkMemoryAllocateFlagsInfo fi{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
+            fi.flags = key.flags;
+            VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            ai.pNext = key.flags ? &fi : nullptr;
+            ai.allocationSize = key.size;
+            ai.memoryTypeIndex = key.type;
+            const int64_t t0 = now_ns(), f0 = faults_now();
+            r = vkAllocateMemory(device, &ai, nullptr, &m);
+            const int64_t alloc_ns = now_ns() - t0, alloc_faults = faults_now() - f0;
+            if (r == VK_SUCCESS && m) {
+                const WarmCost w = warm(device, m, key);   // (RX_VK_BLOCK_SPARE_WARM: the driver's work for the block, here)
+                made_warm = w.ok;
+                static int told = 0;
+                if (told < 64 || told % 16 == 0)
+                    logf("vk: spare memory blocks: a block made ahead: allocated in %.1f ms (%lld page faults in the process meanwhile), "
+                         "used by the GPU in %.1f ms (%lld), %.1f ms of them with the replay's queue taken%s", alloc_ns / 1e6,
+                         (long long)alloc_faults, w.write_ms, (long long)w.write_faults, w.locked_ms, w.ok || !warm_mode() ? "" : ": not used");
+                told++;
+            }
+            ns = now_ns() - t0;
+        }
+        bool surplus = false;
+        lk.lock();
+        if (make && r == VK_SUCCESS && m) {
+            st_made++, st_made_ns += ns;
+            if (ns > st_made_max_ns.load()) st_made_max_ns = ns;
+            if (spares.give(key, m, rule().keep, now_ns(), made_warm)) known[m] = key;
+            else surplus = true;   // (blocks came back meanwhile: no room)
+        } else if (make) {
+            hold_until = now_ns() + 10000000000LL;
+        }
+        if (surplus) {
+            lk.unlock();
+            free_memory_timed(device, m, nullptr, true);
+            lk.lock();
+        }
+    }
+}
+VKAPI_ATTR VkResult VKAPI_CALL allocate(VkDevice device, const VkMemoryAllocateInfo* ai, const VkAllocationCallbacks* cb, VkDeviceMemory* out) {
+    uint32_t flags = 0;
+    if (!ai || !out || cb ||
+        !block_spare::block_wanted(rule(), ai->allocationSize, kImageBlock, plain_chain(ai, &flags), mappable(ai->memoryTypeIndex))) {
+        VkResult r = vkAllocateMemory(device, ai, cb, out);
+        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY || r == VK_ERROR_OUT_OF_HOST_MEMORY) {   // (the spares' memory back first, then once more)
+            std::vector<VkDeviceMemory> all;
+            {
+                std::lock_guard lk(mu);
+                all = drain_locked();
+            }
+            for (VkDeviceMemory m : all) free_memory_timed(device, m, nullptr, false);
+            if (!all.empty()) r = vkAllocateMemory(device, ai, cb, out);
+        }
+        return r;
+    }
+    const block_spare::Key key{ai->memoryTypeIndex, ai->allocationSize, flags};
+    {
+        std::lock_guard lk(mu);
+        bool seen = false;
+        for (int i = 0; i < fill_nkeys; i++) seen |= fill_keys[i] == key;
+        if (!seen && fill_nkeys < block_spare::kMaxKeys) {
+            fill_keys[fill_nkeys++] = key;
+            logf("vk: spare memory blocks: a kind of block to keep and make ahead: %llu MB, memory type %u (properties %#x), flags %#x",
+                 (unsigned long long)(key.size >> 20), key.type, (unsigned)dev.memory.memoryTypes[key.type].propertyFlags, key.flags);
+        }
+        if (!filler_started && rule().ready > 0) {
+            filler_started = true;
+            std::thread(filler, device).detach();
+        }
+        block_spare::Spares<VkDeviceMemory>::Entry was{};
+        if (VkDeviceMemory m = spares.take(key, &was)) {
+            *out = m;   // (still in `known`)
+            st_taken++;
+            static int told = 0;   // (read against frames.csv and the filler's lines: which spares cost a frame something)
+            if (told++ < 400) {
+                logf("vk: spare memory blocks: a spare handed over: %s, a spare for %.1f s", !was.used ? "a block made ahead, not used yet" :
+                     was.held ? "a block VMA gave back" : "a block made ahead and used by the GPU", (now_ns() - was.since_ns) / 1e9);
+            }
+            report_locked();
+            cv.notify_one();   // (the filler makes the next one)
+            return VK_SUCCESS;
+        }
+        st_missed++;
+        report_locked();
+    }
+    VkResult r = vkAllocateMemory(device, ai, cb, out);
+    if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY || r == VK_ERROR_OUT_OF_HOST_MEMORY) {   // (as above)
+        std::vector<VkDeviceMemory> all;
+        {
+            std::lock_guard lk(mu);
+            all = drain_locked();
+        }
+        for (VkDeviceMemory m : all) free_memory_timed(device, m, nullptr, false);
+        if (!all.empty()) r = vkAllocateMemory(device, ai, cb, out);
+    }
+    if (r == VK_SUCCESS) {
+        std::lock_guard lk(mu);
+        known[*out] = key;
+        cv.notify_one();
+    }
+    return r;
+}
+/// a block VMA gives back: kept if it is one of ours and there is room
+bool keep(VkDeviceMemory memory, const VkAllocationCallbacks* cb) {
+    if (cb || !rule().keep) return false;
+    std::lock_guard lk(mu);
+    const auto it = known.find(memory);
+    if (it == known.end()) return false;
+    if (ram_to_spare() && spares.give(it->second, memory, rule().keep, now_ns(), true, true)) {
+        st_kept++;
+        return true;
+    }
+    known.erase(it);
+    return false;
+}
+/// every spare back to the driver now (an image the driver refused: create_image_); whether there was any
+bool drain(VkDevice device) {
+    if (!rule().keep) return false;
+    std::vector<VkDeviceMemory> all;
+    {
+        std::lock_guard lk(mu);
+        all = drain_locked();
+    }
+    for (VkDeviceMemory m : all) free_memory_timed(device, m, nullptr, false);
+    return !all.empty();
+}
+}   // namespace spare
 VKAPI_ATTR void VKAPI_CALL free_memory_later(VkDevice device, VkDeviceMemory memory, const VkAllocationCallbacks* cb) {
     if (!memory) return;
+    if (spare::keep(memory, cb)) return;   // (RX_VK_BLOCK_SPARE, above)
     if (!free_later_on() || on_free_thread) {
         st_free_now++;
         return free_memory_timed(device, memory, cb, false);
@@ -202,6 +541,7 @@ bool vma_init(PFN_vkGetInstanceProcAddr gipa) {
     f.vkGetInstanceProcAddr = gipa;
     f.vkGetDeviceProcAddr = vkGetDeviceProcAddr;
     f.vkFreeMemory = free_memory_later;   // (the others are fetched: VMA keeps the pointers it is given)
+    if (spare::rule().keep) f.vkAllocateMemory = spare::allocate;   // (RX_VK_BLOCK_SPARE: a block kept or made ahead, when there is one)
     if (getenv("HOS_VK_TRACE") || ram_guard_on()) {   // (LAP2: VMA's own allocations, images, buffers and binds go through the wrapped functions too)
         f.vkAllocateMemory = vkAllocateMemory, f.vkCreateImage = vkCreateImage, f.vkCreateBuffer = vkCreateBuffer;
         f.vkBindImageMemory = vkBindImageMemory, f.vkBindBufferMemory = vkBindBufferMemory, f.vkMapMemory = vkMapMemory;
@@ -507,6 +847,7 @@ static bool create_image_(const VkImageCreateInfo& ci, VkImage& image, VmaAlloca
         }
     }
     if (vmaCreateImage(vma, &ci, &ai, &image, &allocation, nullptr) == VK_SUCCESS) return true;
+    if (spare::drain(dev.device) && vmaCreateImage(vma, &ci, &ai, &image, &allocation, nullptr) == VK_SUCCESS) return true;   // (RX_VK_BLOCK_SPARE: the spares' memory back)
     if (reap_drain() && vmaCreateImage(vma, &ci, &ai, &image, &allocation, nullptr) == VK_SUCCESS) return true;   // (RX_VK_REAP: what was queued is freed now)
     return create_image_refused(ci, image, allocation);
 }
@@ -640,6 +981,20 @@ bool create_buffer(uint64_t size, VkBufferUsageFlags usage, bool host_visible, V
     // vma_init sets VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT)
     static const bool blocks = getenv("RX_VK_BLOCK_BUFFERS") != nullptr;
     if (dedicated && !blocks) ai.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+    VmaAllocationInfo info{};
+    if (vmaCreateBuffer(vma, &bi, &ai, &buffer, &allocation, &info) != VK_SUCCESS) return false;
+    if (mapped) *mapped = info.pMappedData;
+    tag_mapped(info, mem_kind_tag);
+    note_alloc(allocation, mem_kind_tag);
+    return true;
+}
+bool create_buffer_host(uint64_t size, VkBufferUsageFlags usage, VkBuffer& buffer, VmaAllocation& allocation, void** mapped) {
+    VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    bi.size = size;
+    bi.usage = usage;
+    VmaAllocationCreateInfo ai{};
+    ai.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;   // (not DEVICE_LOCAL | HOST_VISIBLE: without resizable BAR that heap is 256 MB)
+    ai.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
     VmaAllocationInfo info{};
     if (vmaCreateBuffer(vma, &bi, &ai, &buffer, &allocation, &info) != VK_SUCCESS) return false;
     if (mapped) *mapped = info.pMappedData;
@@ -857,6 +1212,44 @@ bool system_heap_usage(uint64_t* used, uint64_t* budget) {
         if (!(dev.memory.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)) u += b[h].usage, t += b[h].budget;
     *used = u, *budget = t;
     return dev.memory_budget && t != 0;
+}
+
+static int bar_heap_index() {
+    static const int h = [] {
+        int best = -1;
+        for (uint32_t i = 0; i < dev.memory.memoryTypeCount; i++) {
+            const VkMemoryPropertyFlags f = dev.memory.memoryTypes[i].propertyFlags;
+            const int hi = (int)dev.memory.memoryTypes[i].heapIndex;
+            if ((f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) && (f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) &&
+                (best < 0 || dev.memory.memoryHeaps[hi].size > dev.memory.memoryHeaps[best].size))
+                best = hi;
+        }
+        return best;
+    }();
+    return h;
+}
+uint64_t bar_heap_size() {
+    const int h = bar_heap_index();
+    return h < 0 ? 0 : dev.memory.memoryHeaps[h].size;
+}
+bool bar_heap_budgeted() {
+    return bar_heap_index() >= 0 && dev.memory_budget;
+}
+bool bar_heap_fits(uint64_t bytes) {
+    const int h = bar_heap_index();
+    if (h < 0 || !dev.memory_budget) return false;
+    vmaSetCurrentFrameIndex(vma, ++budget_frame);
+    VmaBudget b[VK_MAX_MEMORY_HEAPS]{};
+    vmaGetHeapBudgets(vma, b);
+    return b[h].usage + bytes + (32ull << 20) <= b[h].budget;
+}
+bool bar_heap_over() {
+    const int h = bar_heap_index();
+    if (h < 0 || !dev.memory_budget) return false;
+    vmaSetCurrentFrameIndex(vma, ++budget_frame);
+    VmaBudget b[VK_MAX_MEMORY_HEAPS]{};
+    vmaGetHeapBudgets(vma, b);
+    return b[h].usage > b[h].budget;
 }
 
 } // namespace mkwvk

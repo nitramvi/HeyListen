@@ -58,9 +58,11 @@ def main():
          "the dry pass moves par_conds' buffer unguarded")
     i = rep.index("if (cond_at < cl.n.load(std::memory_order_acquire)) {")   # (DECOUPLE: the worker's group's list, conds_r())
     need("UbReadGuard ug;" in rep[i - 200:i], "a worker reads a render condition unguarded")
-    i = rep.index("par_points.push_back({p + h.size, s, ub_end(), par_conds.size(), dry_work});")
-    need("if (seg_early_hook) seg_early_hook->on_point(par_points.back());" in rep[i:i + 300], "the hook is not called after a point")
-    need("seg_early_hook && dry_wanted_only() && !seg_early_hook->wants(dry_work, p + h.size)" in rep[i - 400:i],
+    keep = function(rp, "void par_point_keep(const NvnState& s, const uint8_t* at)")   # (the dry pass's one way to keep a point)
+    need(rp.count("par_points.push_back(") == 1 and "par_point_keep(s, " in rep, "the dry pass keeps a point outside par_point_keep")
+    i = keep.index("par_points.push_back({at, s, ub_end(), par_conds.size(), dry_work});")
+    need("if (seg_early_hook) seg_early_hook->on_point(par_points.back());" in keep[i:i + 300], "the hook is not called after a point")
+    need("seg_early_hook && dry_wanted_only() && !seg_early_hook->wants(dry_work, at)) return;" in keep[:i],
          "the dry pass copies the state at points no boundary takes (RX_VK_DRY_WANTED)")
 
     e = function(rp, "const uint8_t* replay_handle_early(")

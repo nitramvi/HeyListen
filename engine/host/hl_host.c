@@ -101,10 +101,46 @@ static int answer_on(Answer *a) {
     return on;
 }
 
+#if defined(A64_STORE_LOG)
+/* A CHECK build: a function answered through a pointer is looked up as a trampoline that runs the translation while a write-log replay runs on the
+   thread (hl_replay.h): the answer's stores would be in no log. 256 trampolines, one per answer slot (ANSWERS). */
+extern _Thread_local int hl_replay_nest;
+void hl_replay_nested_note(void);
+static void answer_tramp(unsigned i, Ctx *c) {
+    if (__builtin_expect(hl_replay_nest, 0)) {
+        hl_replay_nested_note();
+        A64Fn t = hl_translated(answers[i].guest);
+        if (t) { t(c); return; }
+    }
+    answers[i].fn(c);
+}
+#define HL_TR(n) static void hl_tramp_##n(Ctx *c) { answer_tramp((unsigned)(n), c); }
+#define HL_TR16(p) HL_TR(0x##p##0) HL_TR(0x##p##1) HL_TR(0x##p##2) HL_TR(0x##p##3) HL_TR(0x##p##4) HL_TR(0x##p##5) HL_TR(0x##p##6) HL_TR(0x##p##7)                    HL_TR(0x##p##8) HL_TR(0x##p##9) HL_TR(0x##p##a) HL_TR(0x##p##b) HL_TR(0x##p##c) HL_TR(0x##p##d) HL_TR(0x##p##e) HL_TR(0x##p##f)
+HL_TR16(0) HL_TR16(1) HL_TR16(2) HL_TR16(3) HL_TR16(4) HL_TR16(5) HL_TR16(6) HL_TR16(7)
+HL_TR16(8) HL_TR16(9) HL_TR16(a) HL_TR16(b) HL_TR16(c) HL_TR16(d) HL_TR16(e) HL_TR16(f)
+#define HL_TP(n) hl_tramp_##n,
+#define HL_TP16(p) HL_TP(0x##p##0) HL_TP(0x##p##1) HL_TP(0x##p##2) HL_TP(0x##p##3) HL_TP(0x##p##4) HL_TP(0x##p##5) HL_TP(0x##p##6) HL_TP(0x##p##7)                    HL_TP(0x##p##8) HL_TP(0x##p##9) HL_TP(0x##p##a) HL_TP(0x##p##b) HL_TP(0x##p##c) HL_TP(0x##p##d) HL_TP(0x##p##e) HL_TP(0x##p##f)
+static const A64Fn answer_tramps[ANSWERS] = {
+    HL_TP16(0) HL_TP16(1) HL_TP16(2) HL_TP16(3) HL_TP16(4) HL_TP16(5) HL_TP16(6) HL_TP16(7)
+    HL_TP16(8) HL_TP16(9) HL_TP16(a) HL_TP16(b) HL_TP16(c) HL_TP16(d) HL_TP16(e) HL_TP16(f)
+};
+#define ANSWER_FN(i) (answer_tramps[i])
+#else
+#define ANSWER_FN(i) (answers[i].fn)
+#endif
+
 /* (the runtime's lookup, once an address: a64_rt.c) */
 A64Fn a64_lookup_replaced(uint64_t addr) {
     for (int i = 0; i < nanswers; i++)
-        if (answers[i].guest == addr) return answer_on(&answers[i]) ? answers[i].fn : NULL;
+        if (answers[i].guest == addr) {
+            const int on = answer_on(&answers[i]);
+            if (addr == 0x81ce6500ULL) hos_log("hl: the runtime asked for 0x81ce6500 (the mesh bone deform): %s", on ? "answered" : "left to the translation");
+            return on ? ANSWER_FN(i) : NULL;
+        }
+    if (addr == 0x81ce6500ULL) {   /* (a diagnostic of PHYS8: is the mesh bone deform's address ever asked, and with no answer registered?) */
+        static volatile LONG told;
+        if (!InterlockedExchange(&told, 1)) hos_log("hl: the runtime asked for 0x81ce6500: %d answers registered, none for it", nanswers);
+    }
     return NULL;
 }
 
@@ -223,7 +259,21 @@ static void cb_thread_join(void *user, void *handle) {
     CloseHandle((HANDLE)handle);
 }
 
+static void cb_job_mark(void *user, uint64_t obj, uint64_t fn, uint64_t scheduler, int begin) {
+    (void)user;
+    if (__builtin_expect(hos_wset_on, 0) && (begin <= 1 || (begin >= 4 && begin <= 8))) hos_wset_job(obj, fn, scheduler, begin);   /* (JOBS9: HL_PHASE_WSET) */
+    if (__builtin_expect(hos_sample_jobs, 0) && begin <= 1) hos_sample_job_mark(obj, fn, begin);
+    if (__builtin_expect(hos_jt_on, 0)) {
+        if (begin == 2) HOS_JT(JT_MARK, 40, obj);   /* (a job made ready: its object) */
+        else if (begin == 3) HOS_JT(JT_EDGE, obj, fn);   /* (JOBS6: a finished job's object, its dependent's object) */
+        else if (begin >= 9 && begin <= 12)   /* (LAG1: the stages' own events, by the main thread and the workers: 41 a registration of a stage's scheduler, 42 of a module group, 43 and 44 a wait's begin and end; b: the set's low 24 bits, then the scheduler's low 32) */
+            HOS_JT(JT_MARK, 41 + (begin - 9), ((obj & 0xffffff) << 32) | (fn & 0xffffffff));
+        else if (begin >= 4) {}   /* (JOBS9: the frame graph's registration: the write-set tool's) */
+        else hos_jt_job(obj, fn, scheduler, begin);
+    }
+}
+
 const hl_guest_host *hl_host(void) {
-    static const hl_guest_host host = {NULL, cb_ptr, cb_current, cb_call, cb_call_with, cb_log, cb_thread_start, cb_thread_join};
+    static const hl_guest_host host = {NULL, cb_ptr, cb_current, cb_call, cb_call_with, cb_log, cb_thread_start, cb_thread_join, cb_job_mark};
     return &host;
 }

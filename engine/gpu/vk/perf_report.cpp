@@ -598,6 +598,7 @@ bool write_summary(const fsys::path& dir, const std::string& name, const std::st
 constexpr int kMaxPipelinesPending = 4;   // (batches waiting in pipelines_pending at most: host/hos_perf_send.h HOS_PIPES_MAX_PENDING)
 std::mutex states_mu;
 int states_runs = 0;
+size_t states_queued = 0;   // (the records this session queued: the cap holds over the window's close and the exit together)
 uint64_t state_stamp = 0, shader_stamp = 0;
 bool stamps_read = false;
 
@@ -630,12 +631,12 @@ void states_queue() {
     const char* why = sr::why_not(opts.send_perf == 1, telemetry_available(), getenv(HOS_TELEMETRY_PIPELINES_ENV));
     const fsys::path dir = game_dir_path();
     std::string list, shipped_bytes;
-    std::unordered_set<uint64_t> shipped;
+    std::unordered_set<uint64_t> shipped, shipped_poor;
     if (!*why) {
         shipped_bytes = read_file(dir / sr::kShippedFile, 64u << 20);
-        shipped = sr::list_hashes(shipped_bytes);
+        shipped = sr::list_hashes(shipped_bytes, &shipped_poor);
         list = read_file(dir / sr::kListFile, 64u << 20);
-        if (shipped.empty()) why = "no shipped pipeline state list to tell new records from";
+        if (shipped.empty() && shipped_poor.empty()) why = "no shipped pipeline state list to tell new records from";
         else if (sr::list_records(list).empty()) why = "this session recorded no pipeline states";
     }
     if (*why) {
@@ -644,8 +645,16 @@ void states_queue() {
     }
     bool valid = false;
     const std::string sent_bytes = read_file(dir / sr::kSentFile, sr::kMaxSentFile);
-    const std::unordered_set<uint64_t> sent = sr::sent_decode(sent_bytes, &valid);
-    const sr::Batch batch = sr::select_new(list, shipped, sent);
+    if (sr::sent_is_older(sent_bytes)) {   // (the reset, once: the file of an older version is dropped for one of this version, empty; every record is new again)
+        std::ofstream(dir / sr::kSentFile, std::ios::binary | std::ios::trunc).write(sr::kSentMagic, 8);
+        logf("vk: pipeline states: the old memory of what was sent (%zu records, an older version) is dropped: the player's records are queued again, %zu a session",
+             (sent_bytes.size() - 8) / 8, sr::kMaxRecords);
+    }
+    const std::unordered_set<uint64_t> sent = sr::sent_is_older(sent_bytes) ? std::unordered_set<uint64_t>() : sr::sent_decode(sent_bytes, &valid);
+    if (sr::sent_is_older(sent_bytes)) valid = true;
+    const size_t room = sr::session_room(states_queued);
+    if (!room) return;   // (this session's cap was queued at the window's close: the exit has nothing more to take)
+    const sr::Batch batch = sr::select_new(list, shipped, sent, room, &shipped_poor);
     if (!batch.count) {
         if (first) logf("vk: pipeline states: 0 new records (%zu in the shipped list, %zu sent before, %zu not fit to send)", batch.in_shipped, batch.already_sent, batch.refused);
         return;
@@ -670,6 +679,7 @@ void states_queue() {
         const std::string add = sr::sent_encode(batch.hashes, !valid);
         f.write(add.data(), (std::streamsize)add.size());
     }
+    states_queued += batch.count;
     logf("vk: pipeline states: %zu new records queued in pipelines_pending, sent at the next start (%zu in the shipped list, %zu sent before, %zu left for the next session)",
          batch.count, batch.in_shipped, batch.already_sent, batch.over_cap);
 }
@@ -699,7 +709,13 @@ void zones_queue() {
     read_stamps();
     bool valid = false;
     const std::string sent_bytes = read_file(dir / zr::kSentFile, zr::kMaxSentFile);
-    const std::unordered_set<uint64_t> sent = zr::sent_decode(sent_bytes, &valid);
+    const bool older = zr::sent_is_older(sent_bytes);
+    if (older) {   // (the reset, once: the file of an older version is dropped for one of this version, empty; every map is new again)
+        std::ofstream(dir / zr::kSentFile, std::ios::binary | std::ios::trunc).write(zr::kSentMagic, 8);
+        logf("vk: zones: the old memory of what was sent (%zu maps, an older version) is dropped: the maps are queued again", (sent_bytes.size() - 8) / 8);
+    }
+    const std::unordered_set<uint64_t> sent = older ? std::unordered_set<uint64_t>() : zr::sent_decode(sent_bytes, &valid);
+    if (older) valid = true;
     const uint64_t seed = zr::stamp_seed(machine.version, state_stamp, shader_stamp);
     size_t already = 0;
     const std::vector<const zr::Zone*> fresh = zr::unsent_zones(all, seed, sent, &already);
@@ -834,6 +850,13 @@ bool perf_local() {
     return local;
 }
 
+/// (Claw 20/12) HL_HITCH_LOG with HOS_PERF_REPORT=1 and the Send performance statistics row off: the hitch lines alone, in the
+/// log. The frames are measured for the line only: no summary is kept, nothing is written to perf_pending, nothing is sent
+bool hitch_local() {
+    static const bool on = perf_local() && (hitch_log_cfg().abs_ms > 0 || hitch_log_cfg().rel_ms > 0);
+    return on;
+}
+
 /// Whether the summary should be measured now: the row is on and the build has an address (or HOS_PERF_REPORT: local).
 /// Read once
 bool wanted() {
@@ -895,7 +918,7 @@ void perf_frame_shown() {
             std::lock_guard lk(mu);
             follow_row();
         }
-        if (!perf_measure.load(std::memory_order_relaxed)) {
+        if (!perf_measure.load(std::memory_order_relaxed) && !hitch_local()) {
             if (profile_running()) {   // (HL_PROFILE_LOCAL alone: the profile's own frame feed)
                 std::lock_guard lk(mu);
                 profile_local_frame(clock_ns());
@@ -1005,13 +1028,14 @@ void perf_frame_shown() {
     }
     f.ms = (float)((now - before) / 1e6);
     if ((calls.fetch_add(1, std::memory_order_relaxed) & 63) == 0) follow_row();
-    if (!perf_measure.load(std::memory_order_relaxed)) return;
-    if (!current || since_map >= kMapEvery) {
+    const bool summaries = perf_measure.load(std::memory_order_relaxed);   /* (off with hitch_local: the hitch line only) */
+    if (!summaries && !hitch_local()) return;
+    if (summaries && (!current || since_map >= kMapEvery)) {
         // (a 17th map in one period: that summary now, with the 16 it has, then the new map in the next)
         if (where_now()) summarize(false), since_summary = 0, where_now();
         since_map = 0;
     }
-    {   // (v0.4.4: the memory record's period: the faults and trims of each frame, the system's free RAM and commit about once a second)
+    if (summaries) {   // (v0.4.4: the memory record's period: the faults and trims of each frame, the system's free RAM and commit about once a second)
         mem_period.faults += w.faults;
         if (w.ws_drop_mb >= pr::kTrimMb) mem_period.ws_trims++;
         if (now >= mem_period.next_sample_ns) {
@@ -1044,7 +1068,7 @@ void perf_frame_shown() {
     const bool load_now = perf_parts::loading.load(std::memory_order_relaxed) != 0;
     const bool loading = load_now || load_last || map_switched;
     load_last = load_now, map_switched = false;
-    pr::add_frame(*current, f, w, target, last_ms, usual, loading, &recent_hitches, now / 1000000);
+    if (summaries) pr::add_frame(*current, f, w, target, last_ms, usual, loading, &recent_hitches, now / 1000000);
     // (STUT3) the renderer's waits of this frame, taken each frame so that a hitch line holds its own frame's
     double wt_slot = 0, wt_done = 0, wt_ring = 0, wt_value = 0, wt_idle = 0;
     int wt_ahead = -1;
@@ -1063,8 +1087,9 @@ void perf_frame_shown() {
              w.ws_drop_mb, pr::os_wait_kind(w).c_str(), w.readback_which.empty() ? "-" : w.readback_which.c_str(), wt_slot, wt_ahead, wt_done,
              wt_ring, wt_value, wt_idle);
     }
-    profile_feed(profile_host_map, f.ms, pr::is_hitch(f.ms, std::max(target, usual)));
     last_ms = f.ms;
+    if (!summaries) return;
+    profile_feed(profile_host_map, f.ms, pr::is_hitch(f.ms, std::max(target, usual)));
     since_map += f.ms / 1000.0, since_summary += f.ms / 1000.0;
     if (since_summary >= period) summarize(false), since_summary = 0;
 }

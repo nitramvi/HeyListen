@@ -985,7 +985,7 @@ def ship_state_list(out):
         return
     if not (os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False)):
         shutil.copyfile(src, dst)
-    print("the shipped pipeline state list: %d pipelines" % ((os.path.getsize(src) - 12) // 528), flush=True)
+    print("the shipped pipeline state list: %d pipelines" % ((os.path.getsize(src) - 12) // (624 if open(src, "rb").read(8) == b"HKSTATE2" else 528)), flush=True)
 
 
 # (the builders read this line's start: the step was skipped or failed, and the shaders' row says so instead of a check mark)
@@ -1732,6 +1732,8 @@ def main(a=None):
         shutil.copytree(exefs, kept)
     check_supported_build(exefs)
     code_ranges = apply_code_mods(a, out, exefs)
+    import exefs_mods
+    code_built = exefs_mods.built_snapshot(exefs_mods.mods_root(out), exefs_mods.read_state(out))   # (what this build applies: the mod manager's record)
 
     # (made once on the development PC: lists of addresses and counts, no game code)
     for name in ("hot_funcs.txt", "hot_order.txt", "hookshot_pieces.prof", "hookshot.res"):
@@ -1800,11 +1802,15 @@ def main(a=None):
     # (the functions the exeFS mods patch: no entry gate goes into them, and the engine is told the same list at start, so that no
     # native answer overrides a patched function. The list is written with the game's other files below)
     code_patch_list, patched = "", {}
+    import subsdk_mods   # (the places inside game functions an added module jumps to count as patched: that function is cut there)
+    added_entries = subsdk_mods.add_mid_ranges(code_ranges, os.path.join(work, "sa", "image"))
     if code_ranges:
         import exefs_mods
         code_patch_list, patched = exefs_mods.patched_functions(code_ranges, os.path.join(work, "sa", "image"),
                                                                 say=lambda t: print(t, flush=True))
         print("code mods: the patches touch %d function(s) of the translated game" % len(patched), flush=True)
+        for line in subsdk_mods.replacement_report(patched, added_entries):
+            print(line, flush=True)
     before = gen_print(gen_dir)
     hl_gates.apply(gen_dir, quiet=True, skip=patched)
     if gen_print(gen_dir) != before:
@@ -1966,6 +1972,7 @@ def main(a=None):
             f.write(code_patch_list)
     elif os.path.exists(patch_list):
         os.remove(patch_list)
+    exefs_mods.write_built(out, code_built)
     language = os.path.join(out, "language.txt")   # (the same text as host/nn_applet.c writes)
     with open(language, "w", encoding="utf-8", newline="\n") as f:
         f.write("# The game's language. Change the line below to one of the codes listed here, save, and start the game again.\n\n%s\n\n" % a.language)

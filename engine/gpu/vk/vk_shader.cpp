@@ -54,8 +54,10 @@
 #include "shader_recompiler/runtime_info.h"
 
 #include "prog_memo.h"   // (HL_PROG_MEMO)
+#include "spirv_polish.h"   // (SHADERQ: RX_VK_POLISH, run-time polish of the modules the driver gets)
 #include "vk_paths.h"
 #include "zstd.h"   // (third_party/zstd: the program cache's records are kept compressed)
+#include "shader_recompiler/backend/spirv/guest_page_fast32.h"
 #include "vk_internal.h"
 #include "vk_jobs.h"
 #include "vk_draw.h"
@@ -462,15 +464,26 @@ uint8_t question_answer(uint8_t live) {
     if (questions_out) questions_out->push_back(live);
     return live;
 }
+// (state record version 2) the constant buffer words found to be pointers, by Program::ptr_words: noted in play, given back to a variant
+// the state list makes with nothing bound
+thread_local std::vector<uint32_t>* ptr_out = nullptr;
+thread_local const std::vector<uint32_t>* ptr_in = nullptr;
+uint32_t ptr_word_pack(uint32_t stage, uint32_t index, uint32_t offset) { return (stage & 0xF) << 24 | (index & 0xFF) << 16 | (offset & 0xFFFF); }
 struct QuestionsNoted {
     explicit QuestionsNoted(Program& p) {
         p.questions.clear();
+        p.ptr_words.clear();
         if (questions_in) p.questions = *questions_in;
         else questions_out = &p.questions;
+        if (ptr_in) p.ptr_words = *ptr_in;
+        else ptr_out = &p.ptr_words;
     }
-    ~QuestionsNoted() { questions_out = nullptr; }
+    ~QuestionsNoted() { questions_out = nullptr, ptr_out = nullptr; }
 };
 thread_local const std::vector<Program::Answer>* answers_in = nullptr;   // (and the variant's answers then)
+// (version 2 of the pipeline state list: the answers' types in the order the translation lists its answers: the descriptors are its own)
+thread_local const std::vector<uint8_t>* answers_order_in = nullptr;
+thread_local bool answers_order_fit = true;   // (whether the translation had as many answers as the record)
 
 class Env final : public Shader::Environment {
 public:
@@ -565,10 +578,27 @@ public:
         if (seed_cs_control && stage == Shader::Stage::Compute) return index == 0 && seed_cs_buffer_word(offset);
         const uint64_t key = (uint64_t)index << 32 | offset;
         if (const auto it = pointer_answers.find(key); it != pointer_answers.end()) return it->second;
+        if (ptr_in) {   // (a state list variant: what play found, nothing being bound to ask)
+            const uint32_t w = ptr_word_pack(nvn.stage, index, offset);
+            const bool yes = std::find(ptr_in->begin(), ptr_in->end(), w) != ptr_in->end();
+            pointer_answers.emplace(key, yes);
+            return yes;
+        }
         const uint64_t v = ReadCbufValue(index, offset) | (uint64_t)ReadCbufValue(index, offset + 4) << 32;
         // (4-byte aligned: a pointer the program reads words through. vk_bank.cpp's pointer table asks the same)
         const bool pointer = v && !(v & 3) && host->gpu_guest(v) && gpu_pool_end(v) > v;
         pointer_answers.emplace(key, pointer);
+        {   // (RX_VK_CBUF_DIAG=2: each word asked, with the answer: whether play's translations and the state list's ask the same words)
+            static const bool lvl2 = getenv("RX_VK_CBUF_DIAG") && atoi(getenv("RX_VK_CBUF_DIAG")) >= 2;
+            static std::atomic<int> told{0};
+            if (lvl2 && told++ < 3000)
+                logf("vk: cbuf ptr ask: code %016llx stage %d c%u+%x -> %d (%s)", (unsigned long long)nvn.key, (int)nvn.stage, index, offset, pointer ? 1 : 0,
+                     questions_in ? "list" : "play");
+        }
+        if (pointer && ptr_out) {
+            const uint32_t w = ptr_word_pack(nvn.stage, index, offset);
+            if (std::find(ptr_out->begin(), ptr_out->end(), w) == ptr_out->end()) ptr_out->push_back(w);
+        }
         return pointer;
     }
     std::optional<Shader::ReplaceConstant> GetReplaceConstBuffer(u32 bank, u32 offset) override {
@@ -604,6 +634,7 @@ private:
 /// https://github.com/NotRexed/Hookshot/issues/2509). Needs nonuniform sampled image array indexing (Vulkan 1.2's descriptor
 /// indexing) and room for the arrays in the descriptor limits. RX_VK_HANDLE_TABLES=0: off, the translation as without them
 /// (a test; in the cache's stamp). The log line names the check that turned them off
+bool handle_tables_can = false;   // (the device's limits allow them, whatever RX_VK_HANDLE_TABLES says: set with handle_tables_on's first call)
 bool handle_tables_on() {
     static const bool on = [] {
         const VkPhysicalDeviceLimits& l = dev.props.limits;
@@ -621,6 +652,7 @@ bool handle_tables_on() {
         need("maxDescriptorSetSampledImages", l.maxDescriptorSetSampledImages, 512);
         need("maxDescriptorSetSamplers", l.maxDescriptorSetSamplers, 512);
         const bool can = !why[0];
+        handle_tables_can = can;
         const char* e = getenv("RX_VK_HANDLE_TABLES");
         const bool want = !e || atoi(e) != 0;
         if (!want) logf("vk: handle tables as descriptor arrays: off (RX_VK_HANDLE_TABLES=0)");
@@ -675,6 +707,9 @@ static bool native_ndc_on() {
     if (!said) said = true, logf("vk: native -1..1 depth (depth clip control, no shader depth conversion): %d (RX_VK_NATIVE_NDC, device has it: %d)", (int)on, (int)dev.depth_clip_control);
     return on;
 }
+/// (RX_VK_STATE_LIST_DIAG: a state list variant translated again as a GPU of the other kind would, with handle tables on where this
+/// device has them off and off where it has them on: whether a record that does not fit was recorded by the other kind of GPU)
+thread_local bool handle_tables_other_mode = false;
 
 Shader::Profile make_profile(bool wide) {
     Shader::Profile p{};
@@ -723,6 +758,7 @@ Shader::Profile make_profile(bool wide) {
 Shader::HostTranslateInfo host_info() {
     Shader::HostTranslateInfo h{};
     h.support_handle_table_arrays = handle_tables_on();
+    if (handle_tables_other_mode) h.support_handle_table_arrays = !h.support_handle_table_arrays && handle_tables_can;   // (the diagnostics' probe)
     h.support_float64 = true;
     h.support_float16 = float16_shaders();   // (without shaderFloat16 the game's f16 math lowered to f32: GTX 10xx, issue 98)
     h.support_int64 = true;
@@ -804,7 +840,15 @@ VkShaderModule make_module(const std::vector<uint32_t>& spirv_in) {
     const bool lacks = !keep && (dev.denorm_preserve_widths != 7 || dev.denorm_flush_widths != 7);
     const std::vector<uint32_t> cleaned = lacks ? strip_float_controls(spirv_in, dev.denorm_preserve_widths, dev.denorm_flush_widths)
                                                 : std::vector<uint32_t>{};
-    const std::vector<uint32_t>& spirv = cleaned.empty() ? spirv_in : cleaned;
+    const std::vector<uint32_t>& stripped = cleaned.empty() ? spirv_in : cleaned;
+    // (SHADERQ, RX_VK_POLISH=<names>, default off: the module as the driver gets it is rewritten in a few places where the translator's
+    // SPIR-V costs the GPU what the guest's program did not; spirv_polish.h. The cache keeps what the translator made)
+    std::vector<uint32_t> polished;
+    if (const uint32_t polish = SpirvPolish::EnvMask()) {
+        polished = stripped;
+        if (!SpirvPolish::Apply(polished, polish)) polished.clear();
+    }
+    const std::vector<uint32_t>& spirv = polished.empty() ? stripped : polished;
     VkShaderModuleCreateInfo ci{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
     ci.codeSize = spirv.size() * 4;
     ci.pCode = spirv.data();
@@ -1088,13 +1132,8 @@ uint64_t answers_hash(const Program& p) {
 }
 // (an unbound slot answers what the instruction itself says: nothing to tell the variants apart by, and a program prepared before
 // the game, with nothing bound at all, comes out as the plain variant of each of its slots)
-void record_answers(Program& p, const NvnState& s) {
+void record_answers_live(Program& p, const NvnState& s) {
     p.answers.clear();
-    if (answers_in && answers_fit(p, *answers_in)) {   // (the pipeline state list's variant: the answers it was made with)
-        p.answers = *answers_in;
-        p.variant = answers_hash(p);
-        return;
-    }
     for (size_t k = 0; k < p.stages.size(); k++) {
         const auto& list = p.stages[k].info.texture_descriptors;
         for (size_t i = 0; i < list.size(); i++)
@@ -1112,6 +1151,57 @@ void record_answers(Program& p, const NvnState& s) {
     }
     for (Program::Answer& a : p.answers) a.type = canonical_answer(p, a, a.type);
     p.variant = answers_hash(p);
+}
+/// (RX_VK_CBUF_DIAG=1, a developer's) a translation's answers, descriptors and pointer words, by program: the same line from play's translation
+/// and from the state list's, to tell why a variant's answers do not fit the start's translation
+void cbuf_diag_log(const Program& p, bool state_list) {
+    static const bool on = getenv("RX_VK_CBUF_DIAG") && atoi(getenv("RX_VK_CBUF_DIAG")) != 0;
+    if (!on) return;
+    char d[160];
+    int at = 0;
+    for (size_t k = 0; k < p.stages.size() && at + 14 < (int)sizeof d; k++)
+        at += snprintf(d + at, sizeof d - at, "%s%zu/%zu", k ? "," : "", p.stages[k].info.texture_descriptors.size(), p.stages[k].info.image_descriptors.size());
+    char w[200];
+    at = 0;
+    w[0] = 0;
+    for (size_t k = 0; k < p.ptr_words.size() && at + 12 < (int)sizeof w; k++) at += snprintf(w + at, sizeof w - at, "%s%x", k ? "," : "", p.ptr_words[k]);
+    static const bool full = atoi(getenv("RX_VK_CBUF_DIAG")) >= 2;
+    if (full && (p.answers.size() || p.questions.size())) {   // (RX_VK_CBUF_DIAG=2: each texture descriptor: the buffer and offset of its handle, its count, the handle program, the type)
+        std::string t;
+        char one[96];
+        for (size_t k = 0; k < p.stages.size(); k++) {
+            t += k ? " | " : "";
+            for (const auto& d : p.stages[k].info.texture_descriptors) {
+                snprintf(one, sizeof one, "c%u+%x%s%s x%u%s t%d; ", d.cbuf_index, d.cbuf_offset, d.has_secondary ? "+c" : "", d.handle_is_pointer_word ? " PTR" : "", d.count,
+                         d.handle_program != ~0u ? " HP" : "", (int)d.type);
+                t += one;
+            }
+            for (const auto& d : p.stages[k].info.image_descriptors) {
+                snprintf(one, sizeof one, "img c%u+%x x%u; ", d.cbuf_index, d.cbuf_offset, d.count);
+                t += one;
+            }
+        }
+        logf("vk: cbuf diag full: %016llx %s %016llx: %s", (unsigned long long)p.key, state_list ? "list" : "play", (unsigned long long)p.variant, t.c_str());
+    }
+    logf("vk: cbuf diag: %016llx %s variant %016llx: %zu answers %zu questions, descriptors (tex/img by stage) %s, %zu pointer words [%s]",
+         (unsigned long long)p.key, state_list ? "list" : "play", (unsigned long long)p.variant, p.answers.size(), p.questions.size(), d, p.ptr_words.size(), w);
+}
+void record_answers(Program& p, const NvnState& s) {
+    p.answers.clear();
+    if (answers_order_in) {   // (version 2: the translation's own list, the record's types in it)
+        record_answers_live(p, s);
+        answers_order_fit = p.answers.size() == answers_order_in->size();
+        if (answers_order_fit)
+            for (size_t k = 0; k < p.answers.size(); k++) p.answers[k].type = (*answers_order_in)[k];
+        p.variant = answers_hash(p);
+        return;
+    }
+    if (answers_in && answers_fit(p, *answers_in)) {   // (the pipeline state list's variant: the answers it was made with)
+        p.answers = *answers_in;
+        p.variant = answers_hash(p);
+        return;
+    }
+    record_answers_live(p, s);
 }
 /// Whether the textures bound now answer what the variant's translation was told (a variant whose translation
 /// asked nothing stands for any, and an unbound slot takes any)
@@ -1513,6 +1603,10 @@ uint64_t disk_stamp() {
     // is no use to it, and only a fallback GPU wrote one)
     const uint32_t mesh = (dev.mesh_shader ? 1u : 0u) | (dev.mesh_fallback ? 0x12u : 0u) | (dev.task_mesh_fallback ? 4u : 0u) | (dev.mesh_only_fallback ? 8u : 0u);
     add(&mesh, sizeof mesh);
+    if (Shader::Backend::SPIRV::gp_fast32_on()) {   // (RX_VK_GP_FAST32: the lookup's code is in the programs; =0 keeps the stamp it had before the switch)
+        const uint32_t gp32 = 0x33327067u;   // ("gp32")
+        add(&gp32, sizeof gp32);
+    }
     if (dev.mesh_fallback && fallback_indexed_on()) {   // (LAPTOP1: only then, so every other stamp is what it was)
         const uint32_t indexed = 0x66696478u;   // ("fidx")
         add(&indexed, sizeof indexed);
@@ -1861,6 +1955,7 @@ uint64_t program_fingerprint(const Program& p, const std::vector<std::vector<uin
         h ^= h >> 32;
     };
     add(1);   // (the fingerprint's own version)
+    if (const uint32_t polish = SpirvPolish::EnvMask()) add(0x504F4C49534800ull | polish);   // (SHADERQ: the driver gets another module)
     add(Shader::Backend::SPIRV::MESH_FALLBACK_PUSH_END);
     add((p.compute ? 1u : 0u) | (p.mesh ? 2u : 0u) | (p.fallback ? 4u : 0u) | (p.fallback_task ? 8u : 0u));
     add(p.workgroup[0]), add(p.workgroup[1]), add(p.workgroup[2]), add(p.shared_memory);
@@ -1938,6 +2033,7 @@ void put_head(std::vector<uint8_t>& o, const Program& p) {
                       (p.fallback_indexed ? 16 : 0)));
     put_list(o, p.answers);
     put_list(o, p.questions);
+    put_list(o, p.ptr_words);
     put(o, p.workgroup);
     put(o, p.shared_memory);
     put(o, (uint32_t)p.fallback_topology);
@@ -1952,6 +2048,7 @@ void get_head(Reader& r, Program& p) {
     p.fallback_indexed = (kind & 16) != 0;
     r.list(p.answers);
     r.list(p.questions);
+    r.list(p.ptr_words);
     p.workgroup = r.get<std::array<uint32_t, 3>>();
     p.shared_memory = r.get<uint32_t>();
     p.fallback_topology = (VkPrimitiveTopology)r.get<uint32_t>();
@@ -2428,7 +2525,8 @@ void translate_into(Program& p, const NvnState& s, const Code* vsc, const Code* 
         }
         for (const Stage& st : p.stages)
             if (!st.module) throw Shader::LogicError("vkCreateShaderModule failed");
-        if (questions || answers_in) record_answers(p, s);
+        if (questions || answers_in || answers_order_in) record_answers(p, s);
+        cbuf_diag_log(p, questions_in != nullptr);
         st_translated++;
         ptr_diag_log(p.key, csc ? "compute" : fsc ? "graphics" : "vertex");
         if (seed_capture) *seed_capture = std::move(kept);
@@ -2665,6 +2763,7 @@ void translate_mesh_into(Program& p, const NvnState& s, const Code* task, const 
         for (const Stage& st : p.stages)
             if (!st.module) throw Shader::LogicError("vkCreateShaderModule failed");
         record_answers(p, s);   // (task questions not counted: kept conservative)
+        cbuf_diag_log(p, questions_in != nullptr);
         (void)questions;
         ptr_diag_log(p.key, task ? "task+mesh" : "mesh");
         program_cache_save(p, kept);
@@ -3552,6 +3651,34 @@ SeedVariants seed_compute(size_t i, size_t cap, const std::function<void(Program
 }
 
 
+/// (RX_VK_STATE_LIST_DIAG) What the seed holds of one stage code key: -1 absent, else the stage it is (0 vertex, 1 fragment, 5 compute,
+/// 6 task, 7 mesh)
+int seed_stage_of(uint64_t code) {
+    const auto it = seed.index.find(code);
+    return it == seed.index.end() ? -1 : (int)(seed.stages[it->second].stage & 7);
+}
+/// (RX_VK_STATE_LIST_DIAG) why seed_variant_of's last call on this thread gave what it gave, and the descriptor lists of the program it
+/// translated (texture and image counts of each stage, as "t/i,t/i")
+thread_local const char* seed_why = "";
+thread_local char seed_desc[64];
+thread_local bool seed_fit = false;   // (the last seed_variant_of's answers fitted the translation's descriptors)
+thread_local size_t seed_qused = 0;   // (the questions the translation took of those given)
+thread_local size_t seed_other_answers = 0;   // (the probe's translation: how many answers it had)
+bool seed_variant_fit() { return seed_fit; }
+size_t seed_variant_other_mode(const uint64_t code[3], bool mesh, const uint32_t attributes[16], const uint8_t color_types[8],
+                               const std::vector<uint8_t>& questions, const std::vector<uint8_t>& order, const std::vector<uint32_t>* pointer_words) {
+    handle_tables_other_mode = true;
+    seed_other_answers = ~size_t{0};
+    seed_variant_of(code, mesh, attributes, color_types, questions, {}, &order, pointer_words);
+    handle_tables_other_mode = false;
+    return seed_fit ? seed_other_answers : ~size_t{0};   // (~0: it does not translate, or its answers do not fit either)
+}
+bool handle_tables_here() { return handle_tables_on(); }
+const char* seed_variant_why(const char** desc, size_t* questions_used) {
+    *desc = seed_desc, *questions_used = seed_qused;
+    return seed_why;
+}
+
 /// (hookshot) a program of the pipeline state list (vk_draw.cpp): by its stages' code keys (graphics: vertex, fragment; mesh: mesh,
 /// fragment, task), as the seed holds them, and the vertex input and colour output types it was drawn with
 std::unique_ptr<Program> seed_program_of(const uint64_t code[3], bool mesh, const uint32_t attributes[16], const uint8_t color_types[8],
@@ -3571,7 +3698,9 @@ std::unique_ptr<Program> seed_program_of(const uint64_t code[3], bool mesh, cons
     return seed_translate(by_stage, attributes, color_types, key_out);
 }
 const Program* seed_variant_of(const uint64_t code[3], bool mesh, const uint32_t attributes[16], const uint8_t color_types[8],
-                               const std::vector<uint8_t>& questions, const std::vector<Program::Answer>& answers) {
+                               const std::vector<uint8_t>& questions, const std::vector<Program::Answer>& answers,
+                               const std::vector<uint8_t>* order, const std::vector<uint32_t>* pointer_words) {
+    seed_why = "stage not in the seed", seed_desc[0] = 0, seed_fit = false;
     const SeedStage* by_stage[8]{};
     const int want[3] = {mesh ? 7 : 0, 1, mesh ? 6 : -1};
     for (int k = 0; k < 3; k++) {
@@ -3587,7 +3716,7 @@ const Program* seed_variant_of(const uint64_t code[3], bool mesh, const uint32_t
     for (int k = 0; k < 8; k++)
         if (by_stage[k]) {
             code_of[k] = stage_of_seed(*by_stage[k]);
-            if (!code_of[k].ok) return nullptr;
+            if (!code_of[k].ok) return seed_why = "stage code does not parse", nullptr;
         }
     const Code* fs = by_stage[1] ? &code_of[1] : nullptr;
     auto blank = std::make_unique<NvnState>();
@@ -3597,15 +3726,31 @@ const Program* seed_variant_of(const uint64_t code[3], bool mesh, const uint32_t
     p->scene_tonemap = !mesh && scene_tonemap_for(fs);
     p->key = mesh ? mesh_key(by_stage[6] ? &code_of[6] : nullptr, code_of[7], fs, nullptr, color_types)
                   : graphics_key(code_of[0], fs, attributes, color_types, p->scene_tonemap);
-    if (mesh && !dev.mesh_shader && !dev.mesh_fallback) return nullptr;
+    if (mesh && !dev.mesh_shader && !dev.mesh_fallback) return seed_why = "mesh program, GPU has neither mesh shaders nor the fallback", nullptr;
     p->fallback = mesh && dev.uses_mesh_fallback(by_stage[6] != nullptr);   // (as play makes it, mesh_program_locked: a fallback one is an ordinary graphics pipeline)
     p->mesh = mesh && !p->fallback;
     p->codes[0] = code[0], p->codes[1] = code[1], p->codes[2] = code[2];
-    questions_in = &questions, questions_at = 0, answers_in = &answers;
-    struct Reset { ~Reset() { questions_in = nullptr, answers_in = nullptr; } } reset;
+    questions_in = &questions, questions_at = 0, answers_in = order ? nullptr : &answers, answers_order_in = order, answers_order_fit = true;
+    ptr_in = pointer_words;
+    struct Reset { ~Reset() { questions_in = nullptr, answers_in = nullptr, answers_order_in = nullptr, ptr_in = nullptr; } } reset;
     if (mesh) translate_mesh_into(*p, *blank, by_stage[6] ? &code_of[6] : nullptr, code_of[7], nullptr, fs, color_types);
     else translate_into(*p, *blank, &code_of[0], fs, nullptr, color_types);
-    if (p->failed) return nullptr;
+    if (p->failed) return seed_why = "translation failed", nullptr;
+    seed_qused = questions_at;
+    seed_fit = order ? answers_order_fit : answers_fit(*p, answers);
+    seed_why = seed_fit ? "translated, answers fit" : "translated, answers do not fit the descriptor lists";
+    {
+        size_t at = 0;
+        for (size_t k = 0; k < p->stages.size() && at + 12 < sizeof seed_desc; k++)
+            at += (size_t)snprintf(seed_desc + at, sizeof seed_desc - at, "%s%zu/%zu", k ? "," : "", p->stages[k].info.texture_descriptors.size(),
+                                   p->stages[k].info.image_descriptors.size());
+    }
+    if (handle_tables_other_mode) {   // (a probe of the diagnostics: what the translation of the other kind of GPU has; kept nowhere)
+        for (Stage& st : p->stages)
+            if (st.module) vkDestroyShaderModule(dev.device, st.module, nullptr);
+        seed_other_answers = p->answers.size();
+        return nullptr;
+    }
     std::lock_guard lk(shader_mu);
     auto& variants = programs[p->key];
     for (auto& v : variants)

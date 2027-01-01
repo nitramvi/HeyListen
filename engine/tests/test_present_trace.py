@@ -55,6 +55,7 @@ static int fps_limit(void) { return 60; }   /* (nn_vi.c's Frame rate limit: the 
 static int64_t fps_period_ns(void) { return 1000000000LL / 60; }   /* (and its exact period: at 60 the code takes the console's own) */
 int rx_option(int id, int otherwise) { (void)id; return otherwise; }   /* (Game speed Real time) */
 static void speed_log(int64_t now) { (void)now; }   /* (HOS_SPEED_LOG, TICK-014: a diagnostic of its own; its argument is a clock read) */
+static void stall_note_present(int64_t now) { (void)now; }   /* ((heylisten-arc) the stall watch: the same clock read as speed_log's) */
 '''
 
 SUFFIX = r'''

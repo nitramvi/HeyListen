@@ -27,6 +27,9 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
 
 #include "vk_paths.h"
 #include "vk_opt_ids.h"   // (HL_OPT_PROMPTS_LIVE, HL_OPT_PROMPTS_MISSING)
@@ -36,6 +39,7 @@
 #include "perf_report.h"   // (telemetry_available, perf_frame_shown: the two telemetry rows)
 #include "perf_parts.h"   // (the host's pushes at each present: the frame's pacing sleep, a map loading)
 #include "vk_menu_hit.h"
+#include "modmenu.h"   // (the Mods tab: its state, and the helper process it talks to the mod manager through)
 #include "vk_draw.h"   // (pipeline_cache_save: Restart now keeps what was built)
 #include "oot_cheat_items.h"
 #include "vk_progress.h"   // (StartupView, version_text: the start-up screen)
@@ -71,13 +75,15 @@ HWND app_window();
 Options opts;
 
 namespace {
+constexpr uint32_t kRestartSaveMs = 5000;   // (the pipeline cache saved before a restart: waited for at most this long)
 
 enum MenuTab {
     TAB_GRAPHICS = 0,
     TAB_GAMEPLAY = 1,
     TAB_CONTROLS = 2,
     TAB_DEBUG = 3,   // (the OoT debug tools of #785, a tab of their own)
-    TAB_COUNT = 4,
+    TAB_MODS = 4,    // (the mod manager: installed mods and GameBanana's library, gpu/vk/modmenu.h)
+    TAB_COUNT = 5,
     TAB_MOTION = TAB_COUNT    // (hookshot: not a tab of the strip, the Motion page that the Controls tab's Motion row
                               // opens: one past the strip's tabs, so a tab added before TAB_COUNT moves it along)
 };
@@ -117,6 +123,14 @@ const char* tx_framegen(int v) {
 }
 const char* tx_onoff(int v) { return v ? "On" : "Off"; }
 const char* tx_sprint(int v) { return v == 1 ? "Hold" : v == 2 ? "Toggle" : "Off"; }   // (Sprint with L3: 0 Off, 1 Hold, 2 Toggle)
+const char* tx_display_mode(int v) {
+    static const char* const t[] = {"Windowed", "Borderless", "Fullscreen"};
+    return t[std::clamp(v, 0, 2)];
+}
+MENU_HINTS(hn_display_mode, 0,
+           "A normal window with a title bar and border.",
+           "Fills the whole screen without the window's border. Easy to switch away from; F11 toggles between Windowed and Borderless.",
+           "Fills the whole screen as a borderless popup that Windows can show directly (independent flip). F11 toggles to Windowed.")
 const char* tx_framegen_by(int v) {
     static const char* t[fgr::kBy] = {"Built-in / AMD FSR 3.1", "NVIDIA DLSS FG", "AMD FSR 3.1 FG", "AMD FSR 4 FG"};
     return t[std::clamp(v, 0, fgr::kBy - 1)];
@@ -532,6 +546,12 @@ const char* hn_hud_layout(int v, int variant) {
     if (variant < 0) return env && *env ? held : t[v ? 1 : 0];
     return variant == 0 ? t[v ? 1 : 0] : variant == 1 && env && *env ? held : nullptr;
 }
+const char* tx_multiplayer(int v) { return v == 1 ? "Host" : v == 2 ? "Join" : "Off"; }
+const char* tx_multiplayer_port(int v) {
+    static char buf[16];
+    snprintf(buf, sizeof buf, "%d", 47500 + std::min(std::max(v, 0), 9));
+    return buf;
+}
 const char* tx_prompts(int v) {
     static const char* t[HOS_PROMPT_N + 1] = {"Auto", "Switch", "Xbox", "PlayStation 4", "PlayStation 5", "Steam Deck",
                                               "Keyboard"};
@@ -545,6 +565,63 @@ const char* tx_gpu(int v) {
     else snprintf(buf, sizeof buf, "%d: Device %d", idx, idx);
     // (the whole name shows: the selected row slides through it, see marquee_pos)
     return buf;
+}
+constexpr int kMaxScreens = 16;
+std::vector<std::string> screen_names;
+#ifdef _WIN32
+BOOL CALLBACK enum_screen_cb(HMONITOR h, HDC, LPRECT, LPARAM lp) {
+    auto* list = (std::vector<std::string>*)lp;
+    if ((int)list->size() >= kMaxScreens) return FALSE;
+    MONITORINFOEXW mi{};
+    mi.cbSize = sizeof mi;
+    if (!GetMonitorInfoW(h, &mi)) return TRUE;
+    const int w = (int)(mi.rcMonitor.right - mi.rcMonitor.left);
+    const int hpx = (int)(mi.rcMonitor.bottom - mi.rcMonitor.top);
+    DISPLAY_DEVICEW dd{};
+    dd.cb = sizeof dd;
+    char name[128] = "";
+    if (EnumDisplayDevicesW(mi.szDevice, 0, &dd, 0) && dd.DeviceString[0])
+        WideCharToMultiByte(CP_UTF8, 0, dd.DeviceString, -1, name, sizeof name, nullptr, nullptr);
+    char label[192];
+    const char* pri = (mi.dwFlags & MONITORINFOF_PRIMARY) ? ", primary" : "";
+    if (name[0]) snprintf(label, sizeof label, "%s (%dx%d%s)", name, w, hpx, pri);
+    else snprintf(label, sizeof label, "Display %d (%dx%d%s)", (int)list->size() + 1, w, hpx, pri);
+    list->emplace_back(label);
+    return TRUE;
+}
+#endif
+void refresh_screens() {
+    screen_names.clear();
+#ifdef _WIN32
+    EnumDisplayMonitors(nullptr, nullptr, enum_screen_cb, (LPARAM)&screen_names);
+#else
+    using CountFn = int (*)(void);
+    using NameFn = const char* (*)(int, char*, int);
+    static const CountFn cnt = (CountFn)dlsym(RTLD_DEFAULT, "hos_posix_display_count");
+    static const NameFn nm = (NameFn)dlsym(RTLD_DEFAULT, "hos_posix_display_name");
+    if (cnt && nm) {
+        const int n = std::min(cnt(), kMaxScreens);
+        for (int i = 0; i < n; i++) {
+            char buf[160] = "";
+            nm(i, buf, (int)sizeof buf);
+            screen_names.emplace_back(buf[0] ? buf : "Display");
+        }
+    }
+#endif
+}
+const char* tx_screen(int v) {
+    static char buf[256];
+    if (v <= 0) return "Auto";
+    const int idx = v - 1;
+    if (idx < (int)screen_names.size()) snprintf(buf, sizeof buf, "%d: %s", v, screen_names[idx].c_str());
+    else snprintf(buf, sizeof buf, "%d: Screen %d (not connected)", v, v);
+    return buf;
+}
+const char* hn_screen(int v, int variant) {
+    if (variant > 0) return nullptr;
+    if (v <= 0) return "Stays on the screen the window is currently on.";
+    if (v > (int)screen_names.size()) return "This screen is not connected right now; using the current screen.";
+    return "Moves the game window and fullscreen mode to this screen. Applies at once.";
 }
 /// V-Sync: Off is the game's own way (mailbox, else immediate: no waiting for the refresh), On is FIFO with the mode row's images
 const char* tx_vsync(int v) { return v ? "On" : "Off"; }
@@ -739,6 +816,38 @@ MENU_HINTS(hn_tex_res, 0,
            "Every level of the game's textures: the sharpest picture, and the most video memory.",
            "The largest textures lose their top level, a quarter of their size: about 30-40% less video memory in Hyrule Field and "
            "the Market, for cards of 6 GB and less that run out of it (missing icons and text, noise). Rendered images are not touched.")
+const char* tx_aniso(int v) {
+    static const char* t[] = {"Game's", "2x", "4x", "8x", "16x"};
+    return t[std::min(std::max(v, 0), 4)];
+}
+MENU_HINTS(hn_aniso, 0,
+           "The game's own filtering: the console's, 1x or 2x depending on the texture.",
+           "At least 2x anisotropic filtering on textures that filter between mip levels.",
+           "At least 4x: ground and walls seen at a slant keep more detail, for a little GPU time.",
+           "At least 8x: sharper at a slant, a little more GPU time.",
+           "At least 16x: the sharpest slanted surfaces; the card's limit if it is lower.")
+const char* tx_shadow_res(int v) {
+    static const char* t[] = {"Auto", "Game's", "Half", "Quarter", "Eighth"};
+    return t[std::min(std::max(v, 0), 4)];
+}
+MENU_HINTS(hn_shadow_res, 0,
+           "Today's behaviour: the game's own sun shadow map, and half the size each way on a card of 4.5 GB of video memory or less.",
+           "The game's own sun shadow map (12288 texels a side, 288 MB of video memory) whatever the card.",
+           "Half the size each way: a quarter of the memory and of the shadow pass's pixels; the shadows' edges are a little softer.",
+           "A quarter of the size each way: 18 MB; the shadows are visibly coarser.",
+           "An eighth of the size each way: the smallest; blocky shadows, for the smallest cards.")
+const char* tx_grass_distance(int v) {
+    static const char* t[] = {"1/4", "1/2", "3/4", "Game's", "2x", "3x", "4x"};
+    return t[std::min(std::max(v, 0), 6)];
+}
+MENU_HINTS(hn_grass_distance, 0,
+           "A quarter of the game's reach: the short blades stop at about 5 m. For the smallest cards.",
+           "Half of the game's reach: the blades stop at about 10 m.",
+           "Three quarters of the game's reach: the blades stop at about 15 m.",
+           "The game's own reach: the blades stop at about 20 m.",
+           "Twice the game's reach: the blades go on to about 40 m, for some GPU time.",
+           "Three times the game's reach: about 60 m, for more GPU time.",
+           "Four times the game's reach: about 80 m, for the most GPU time.")
 const char* tx_preset(int v) {
     static const char* t[] = {"Custom", "Lowest (integrated GPU)", "Minimum (4GB)", "Low (6GB)", "Balanced (8GB)", "High (12GB)", "Ultra (16GB+)"};
     return t[std::min(std::max(v, 0), 6)];
@@ -988,8 +1097,10 @@ Row rows[] = {
      "generation stay yours. On an integrated GPU the game picks Lowest once by itself if it runs under 20 fps (measured after 15 seconds of "
      "play); HL_LOWEND=0 in the environment stops that, HL_LOWEND=1 chooses it for one run.",
      hn_preset},
-    {TAB_GRAPHICS, "Fullscreen", &opts.fullscreen, 0, 1, 1, tx_onoff,
-     "Fills the whole screen with the game, without the window's border. The same as F11.", nullptr, false, true},
+    {TAB_GRAPHICS, "Display mode", &opts.fullscreen, 0, 2, 1, tx_display_mode,
+     "How the game window fills the screen. The same toggle as F11 / Alt+Enter.", hn_display_mode, false, true},
+    {TAB_GRAPHICS, "Screen", &opts.screen, 0, kMaxScreens, 1, tx_screen,
+     "Which monitor the game window and fullscreen mode use.", hn_screen, false, true},
     {TAB_GRAPHICS, "GPU device", &opts.gpu_device, 0, 8, 1, tx_gpu,
      "Which graphics card the game runs on. Applies after a restart.", hn_gpu, true, true},
     {TAB_GRAPHICS, "V-Sync", &opts.vsync, 0, 1, 1, tx_vsync,
@@ -1114,6 +1225,17 @@ Row rows[] = {
     {TAB_GRAPHICS, "Texture resolution", &opts.tex_low, 0, 1, 1, tx_tex_res,
      "How sharp the game's large textures are. Low keeps cards with little video memory inside it. Applies after a restart.",
      hn_tex_res, true, true},
+    {TAB_GRAPHICS, "Anisotropic filtering", &opts.aniso, 0, 4, 1, tx_aniso,
+     "How sharp textures stay when seen at a slant. Game's keeps the console's filtering. Applies after a restart; RX_VK_ANISO in the environment wins over it.",
+     hn_aniso, true, true},
+    {TAB_GRAPHICS, "Grass distance", &opts.grass_distance, 0, 6, 1, tx_grass_distance,
+     "How far away the short grass blades reach, such as Kokiri Forest's tufts and the moss on its stones. The game stops them at about "
+     "20 m. Lower is lighter on the GPU, higher extends their reach. Applies at once; RX_VK_GRASS_DISTANCE=<factor> in the environment wins over it.",
+     hn_grass_distance, false, true},
+    {TAB_GRAPHICS, "Shadow resolution", &opts.shadow_res, 0, 4, 1, tx_shadow_res,
+     "The size of the sun's shadow map. Auto and Game's are the game's own size (Auto halves it on a card of 4.5 GB or less). Applies after a restart; "
+     "RX_VK_SHADOW_SHIFT in the environment wins over it.",
+     hn_shadow_res, true, true},
 
     // Gameplay
     {TAB_GAMEPLAY, "FPS counter", &opts.show_fps, 0, 2, 1, tx_perf,
@@ -1125,8 +1247,9 @@ Row rows[] = {
      hn_speed},
     {TAB_GAMEPLAY, "Text speed", &opts.text_speed, 0, 3, 1, tx_text_speed,
      "How fast the letters of dialogue and other messages appear.", hn_text_speed},
-    {TAB_GAMEPLAY, "Volume", &opts.volume, 0, 100, 5, tx_percent,   // (after Hookshot 2c87e357: host/nn_audio.c, HL_OPT_VOLUME)
-     "The game's sound: music, effects and voices together. 0% mutes it.", nullptr, false, true},
+    {TAB_GAMEPLAY, "Volume", &opts.volume, 0, 200, 5, tx_percent,   // (after Hookshot 2c87e357: host/nn_audio.c, HL_OPT_VOLUME)
+     "The game's sound: music, effects and voices together. 0% mutes it. Above 100% it is louder (200% is four times the "
+     "amplitude, +12 dB): what passes full scale saturates softly instead of clipping.", nullptr, false, true},  // (issue #146)
     {TAB_GAMEPLAY, "Audio output", &opts.audio_output, 0, 2, 1, tx_audio_output,
      "The speakers the game mixes its sound for. Applies after a restart.", hn_audio_output, true, true},
     {TAB_GAMEPLAY, "Microphone", &opts.mic, 0, 2 + kMaxMics, 1, tx_mic,
@@ -1162,6 +1285,14 @@ Row rows[] = {
     {TAB_GAMEPLAY, "Discord status", &opts.discord, 0, 1, 1, tx_onoff,
      "Shows \"Playing Hookshot\" and the time played in your Discord status, while Discord runs on this PC.", nullptr, false,
      true},
+    {TAB_GAMEPLAY, "Multiplayer (experimental)", &opts.multiplayer, 0, 2, 1, tx_multiplayer,
+     "Off by default. Host: this game waits for other players on a UDP port. Join: this game connects to a host. No server of ours "
+     "and no account: players on one network, or a port the host opens himself. Only the other players' Link is shared (where he "
+     "stands, which way, his animation); nothing else is synced. The host's address and the shared passphrase are lines of "
+     "hookshot_options.ini (multiplayer_address=, multiplayer_passphrase=); the same words on every game or the packets are dropped. "
+     "Applies after a restart.", nullptr, true, true},
+    {TAB_GAMEPLAY, "Multiplayer port", &opts.multiplayer_port, 0, 9, 1, tx_multiplayer_port,
+     "The UDP port of the session: 47500 to 47509 (the host listens on it, a guest connects to it). Applies after a restart.", nullptr, true, true},
     {TAB_GAMEPLAY, "Check for updates", &opts.update_check, 0, 1, 1, tx_onoff,   // (host/hos_update.c reads update_check= from the options file at the start)
      "On (the default): at the start of a game you started yourself, a short look for a newer HeyListen release, and a window "
      "that offers to update, keep your version or skip that version. Nothing is asked when you are offline, and when the launcher "
@@ -1387,7 +1518,7 @@ const char* cheat_confirm(int i) {
 constexpr int kRows = sizeof rows / sizeof rows[0];
 
 int cur_tab = TAB_GRAPHICS;
-int tab_selected[TAB_COUNT + 1] = {0, 0, 0, 0, 0};   // (and the Motion page's)
+int tab_selected[TAB_COUNT + 1] = {0, 0, 0, 0, 0, 0};   // (and the Motion page's)
 bool is_motion_row(const Row& r) { return r.tab == TAB_CONTROLS && !r.value && !strcmp(r.name, "Motion"); }
 // (HeyListen, after Longshot 79a34381) the Graphics tab's PsychoV35 reset all: an action, not a page
 bool is_psychov35_reset_row(const Row& r) { return !r.value && r.tab == TAB_GRAPHICS && !strcmp(r.name, "PsychoV35 reset all"); }
@@ -1520,6 +1651,7 @@ std::string ini_path() {
 const char* ini_key(const Row& r) {
     if (r.value == &opts.output_res) return "output_res";   // (host/nn_applet.c reads it at the start)
     // (rows renamed since their values were first saved keep their keys: an options file from before still loads)
+    if (r.value == &opts.fullscreen) return "fullscreen";   // (Display mode: 0 Windowed, 1 Borderless, 2 Fullscreen)
     if (r.value == &opts.resolution) return "resolution";
     if (r.value == &opts.upscale) return "upscaling";
     if (r.value == &opts.dlss) return "dlss";   // (as opts.dlss and RX_VK_DLSS)
@@ -1529,6 +1661,8 @@ const char* ini_key(const Row& r) {
     if (r.value == &opts.vsync) return "vsync";
     if (r.value == &opts.vsync_mode) return "vsync_mode";
     if (r.value == &opts.vrr) return "vrr";
+    if (r.value == &opts.multiplayer) return "multiplayer";   // (host/hl_coop.c reads it with multiplayer_port=, _address=, _passphrase= from the options file)
+    if (r.value == &opts.multiplayer_port) return "multiplayer_port";
     if (r.value == &opts.update_check) return "update_check";   // (host/hos_update.c reads it, and writes it for "Never ask again")
     static char k[32];
     size_t n = 0;
@@ -1739,6 +1873,12 @@ void set_row(Row& r, int v, int dir, bool keep = true) {
     if (r.value == &opts.output_res) {   // (smallest to largest: kOutputOrder)
         v = step_output_choice(*r.value, dir);
         if (v == *r.value) return;
+    }
+    if (r.value == &opts.screen) {
+        const int n = (int)screen_names.size();
+        if (n <= 0) return;
+        if (v > n) v = dir < 0 ? n : 0;
+        if (v < 0) v = n;
     }
     // (Frame generation: the arrows step over what the mode that makes the frames offers (framegen_rows.h): Off, Auto where it has
     // one, 2x to its top (NVIDIA DLSS FG: its runtime's most + 1, AMD FSR 3.1: 2x). A saved value past it shows as the top
@@ -2172,12 +2312,14 @@ std::string restart_line(ui::Ctx& c, float px, float width) {
     return line;
 }
 
+#include "vk_menu_mods.h"   // (the Mods tab's page: draw_mods_page)
+
 void draw_options(ui::Ctx& c) {
     const float s = c.s, hh = banner_h(c);
     ui::banner(c, hh);
     // the tabs in the banner: dark ink on the tan, the shown one light on a dark inset; the tab keys at their ends (a click there
     // is the previous or the next tab)
-    const char* const tab_titles[TAB_COUNT] = {"Graphics", "Gameplay", "Controls", "Debug"};
+    const char* const tab_titles[TAB_COUNT] = {"Graphics", "Gameplay", "Controls", "Debug", "Mods"};
     float tw[TAB_COUNT], total = 0;
     for (int i = 0; i < TAB_COUNT; i++) tw[i] = ui::size_of(c.f.heading, 23 * s, tab_titles[i]).x + 56 * s, total += tw[i];
     float x = (c.w - total) * 0.5f;
@@ -2209,6 +2351,10 @@ void draw_options(ui::Ctx& c) {
         const float room = (c.w - total) * 0.5f - 60 * s - c.safe;
         if (ui::size_of(c.f.body, 15 * s, ver.c_str()).x > room && ver.find(" (") != std::string::npos) ver.resize(ver.find(" ("));
         if (ui::size_of(c.f.body, 15 * s, ver.c_str()).x <= room) ui::text_mid(c, c.f.body, 15 * s, c.safe, ty, ui::kBannerInk, ver.c_str());
+    }
+    if (cur_tab == TAB_MODS) {   // (its own page: no rows of the table)
+        draw_mods_page(c, hh);
+        return;
     }
     // the rows, in the column; the help beside it
     float cx0, cx1, hx0, hx1;
@@ -2680,6 +2826,7 @@ bool fog_runs() {   // (asked at each fog dispatch: the row applies at once; RX_
     return v;
 }
 static std::atomic<bool> options_read{false};   // (set at the end of menu_init: the rows hold the options file's values)
+int menu_grass_distance() { return std::atomic_ref<int>(opts.grass_distance).load(std::memory_order_relaxed); }
 int menu_handheld_now() { return options_read.load(std::memory_order_acquire) ? opts.handheld != 0 : -1; }
 static bool lowend_mirror;
 bool lowend_mirror_not_wait() { return lowend_mirror; }
@@ -2777,6 +2924,7 @@ static void lowend_probe_frame() {
     }
 }
 static bool options_file_found;   // (hookshot_options.ini existed when the menu started: menu_first_run_textures)
+static bool texture_row_saved;    // (the options file has a texture_resolution line: menu_small_discrete_textures)
 void menu_first_run_textures() {
     static const bool on = getenv("RX_VK_TEX_LOW_FIRST_RUN") && atoi(getenv("RX_VK_TEX_LOW_FIRST_RUN")) != 0;
     if (!on || options_file_found || getenv("RX_VK_TEX_LOW")) return;
@@ -2787,6 +2935,15 @@ void menu_first_run_textures() {
     save();
     logf("vk: Texture resolution: first run on a card of %llu MB, started at Low (saved to the options file; the player's choice from now on)",
          (unsigned long long)(vram >> 20));
+}
+// (texture_row_saved: the options file has a texture_resolution line, the player's choice whatever it is)
+void menu_small_discrete_textures(bool discrete) {
+    if (!discrete || texture_row_saved || getenv("RX_VK_TEX_LOW")) return;
+    const uint64_t vram = device_vram_bytes();
+    if (!vram || vram > (4ull << 30) + (512ull << 20)) return;   // (4.5 GB or less)
+    opts.tex_low = 1;
+    logf("vk: Texture resolution: a discrete card of %llu MB starts at Low (issue 118: its textures held the allowance; not saved, "
+         "the player's choice from the first save on; RX_VK_TEX_LOW=0 keeps High)", (unsigned long long)(vram >> 20));
 }
 static bool dlss_model_saved;   // (hookshot_options.ini has a dlss_model line)
 void menu_first_run_model(uint32_t vendor_id, uint32_t device_id) {
@@ -2833,6 +2990,7 @@ void menu_init() {
                 if (r.value == &opts.hdr && v == 3) saved_hdr_ours = true;   // (clamped to Native above: the old fourth value, below)
             }
             has_resolution |= !strcmp(line, "resolution");
+            texture_row_saved |= !strcmp(line, "texture_resolution");
             v2 |= !strcmp(line, "options_version");
             if (!strcmp(line, "options_version")) version = atoi(eq + 1);
             if (!strcmp(line, "quality_preset")) saved_preset = atoi(eq + 1);
@@ -2884,7 +3042,7 @@ void menu_init() {
             logf("vk: options: the saved Upscaler was DLAA or FSR 4's Native AA: now the Upscaler %s with Render resolution %s",
                  opts.dlss == ur::FSR4 ? "AMD FSR 4" : "NVIDIA DLSS", opts.dlss == ur::FSR4 ? "Native AA" : "DLAA (native)");
         opts.rumble = rumble_step(opts.rumble);   // (a hand-edited 60: 50, on the arrows' steps)
-        opts.volume = opts.volume / 5 * 5;   // (a hand-edited 63: 60; the row is clamped to 0..100 above; host/nn_audio.c)
+        opts.volume = opts.volume / 5 * 5;   // (a hand-edited 63: 60; the row is clamped to 0..200, and host/nn_audio.c clamps what it hears)
         // (Game speed is Real time by default now: Per frame played at half speed at 30 fps, the "slow motion" players
         // reported. An options file from before kept the old default whether chosen or not: Real time for it too)
         if (!v2) opts.realtime = 1;
@@ -2913,6 +3071,7 @@ void menu_init() {
     if (const char* e = getenv("HOS_REALTIME_STEP")) opts.realtime = atoi(e) != 0;
     if (const char* e = getenv("HOS_DYNRES")) opts.resolution = atoi(e) != 0 ? 0 : 1;
     if (const char* e = getenv("HOS_OUTPUT_RES")) opts.output_res = output_choice_text(e);
+    refresh_screens();
     restart_init();   // (what this run started with: the rows that take a restart differ from it once changed)
     options_read.store(true, std::memory_order_release);
 }
@@ -3017,7 +3176,17 @@ void menu_note_frame(bool game_frame, int shown) {
     if (game_frame) game_frames.fetch_add(1, std::memory_order_relaxed);
 }
 
-// The Fullscreen row and F11 are one setting: the row asks the window's thread (host/display.c), F11 shows in the row
+void screen_tick() {
+    static int applied = 0;
+    const HWND main_window = app_window();
+    if (!main_window) return;
+    if (opts.screen != applied) {
+        applied = opts.screen;
+        PostMessageA(main_window, WM_APP + 11, (WPARAM)applied, 0);
+    }
+}
+
+// The Display mode row and F11 are one setting: the row asks the window's thread (host/display.c), F11 shows in the row
 void fullscreen_tick() {
     static int applied = 0, settle = 0;
     const HWND main_window = app_window();
@@ -3032,7 +3201,7 @@ void fullscreen_tick() {
     }
     if (settle > 0) { settle--; return; }
     const int now = !(GetWindowLongA(main_window, GWL_STYLE) & WS_CAPTION);
-    if (now != applied) {
+    if (now != (applied != 0)) {
         opts.fullscreen = applied = now;
         menu_refresh = true;
         save();
@@ -3156,7 +3325,9 @@ void cheat_press(int i, const bool* press, bool& changed) {
     }
 }
 
+static std::string mods_script_word;   // (a test run's word for the Mods tab's search field: RX_VK_MENU_SCRIPT's T<letters>)
 void menu_tick() {
+    screen_tick();
     fullscreen_tick();
     {   // (the lists keep the choice in view when the drawing fits another number of lines: a resize, Menu size)
         static int seen = list_lines;
@@ -3235,19 +3406,59 @@ void menu_tick() {
         char key[8];
         int n = 0;
         if (next && sscanf(next, "%lf:%7[A-Z]%n", &at, key, &n) == 2 && (prof_now() - start) / 1e9 >= at) {
-            static const char* names[] = {"INS", "UP", "DOWN", "LEFT", "RIGHT", "ESC", "", "ENTER", "", "", "TABL", "TABR"};
-            for (int i = 0; i < 12; i++) press[i] |= *names[i] && !strcmp(key, names[i]);
+            static const char* names[] = {"INS", "UP", "DOWN", "LEFT", "RIGHT", "ESC", "", "ENTER", "DEL", "BACK", "TABL", "TABR", "", "PGUP", "PGDN"};
+            for (int i = 0; i < 15; i++) press[i] |= *names[i] && !strcmp(key, names[i]);
             static const char* pads[] = {"PADS", "PADE", "PADW", "PADN"};
             for (int p = 0; p < 4; p++)
                 if (!strcmp(key, pads[p]) && open_now.load() && listening != 1) {
                     press[5] |= p == pad_back, press[7] |= p == pad_confirm;
                     pad_last = auto_pad = true;
                 }
+            if (!strcmp(key, "SHOT")) {   // (a picture of the window as it is now: RX_VK_SHOT_FINAL's request file, labelled m01, m02, ...)
+                static int shots_asked = 0;
+                if (const char* dir = getenv("RX_VK_SHOT_FINAL"); dir && *dir) {
+                    const std::string path = std::string(dir) + "/go.txt";
+                    if (FILE* f = fopen(path.c_str(), "wb")) fprintf(f, "m%02d", ++shots_asked), fclose(f);
+                }
+            } else if (!strcmp(key, "NETD") || !strcmp(key, "NETU")) {   // (the test GameBanana's "down" file beside the pictures: the service down, up again)
+                if (const char* dir = getenv("RX_VK_SHOT_FINAL"); dir && *dir) {
+                    const std::string path = std::string(dir) + "/down";
+                    if (key[3] == 'D') { if (FILE* f = fopen(path.c_str(), "wb")) fclose(f); }
+                    else remove(path.c_str());
+                }
+            } else if (key[0] == 'T' && key[1] && strcmp(key, "TABL") && strcmp(key, "TABR")) {   // (T<letters>: that word, in lower case)
+                mods_script_word.clear();
+                for (const char* ch = key + 1; *ch; ch++) mods_script_word += (char)(*ch - 'A' + 'a');
+            }
             next = next[n] == ',' ? next + n + 1 : nullptr;
         }
     }
-    bool tab_left = press[10] || pad(HOS_PAD_LSHOULDER) || pad(HOS_PAD_LTRIGGER);
-    bool tab_right = press[11] || press[12] || pad(HOS_PAD_RSHOULDER) || pad(HOS_PAD_RTRIGGER);
+    // (the Mods tab's search field has the keyboard: Q and E are letters there, Tab and the pad's shoulders still change the tab)
+    const bool mods_typing = open_now.load() && cur_tab == TAB_MODS && modmenu::typing();
+    modmenu::Keys mods_keys;
+    if (mods_typing) {
+        if (press[10]) mods_keys.typed += 'q';
+        if (press[11]) mods_keys.typed += 'e';
+        press[10] = press[11] = false;
+        mods_keys.typed += mods_script_word, mods_script_word.clear();   // (RX_VK_MENU_SCRIPT's T<letters> token: a word typed into the field)
+        // (the real keyboard: letters, digits, the space, - and .; the host's queue as the other keys)
+        static bool text_held[40];
+        static const int text_keys[40] = {'A','B','C','D','F','G','H','I','J','K','L','M','N','O','P','R','S','T','U','V','W','X','Y','Z','0','1','2','3','4','5','6','7','8','9',
+                                         VK_SPACE, VK_OEM_MINUS, VK_OEM_PERIOD, 'E', 'Q', 0};
+        for (int i = 0; i < 38; i++) {
+            if (text_keys[i] == 'E' || text_keys[i] == 'Q') continue;   // (already the main loop's)
+            const bool down = mine && (GetAsyncKeyState(text_keys[i]) & 0x8000) != 0;
+            const bool queued = host && host->take_key_press && host->take_key_press(text_keys[i]);
+            const bool hit = host && host->take_key_press ? mine && queued : down && !text_held[i];
+            text_held[i] = down;
+            if (!hit) continue;
+            const int k = text_keys[i];
+            mods_keys.typed += k >= 'A' && k <= 'Z' ? (char)(k - 'A' + 'a') : k == VK_SPACE ? ' ' : k == VK_OEM_MINUS ? '-' : k == VK_OEM_PERIOD ? '.' : (char)k;
+        }
+        mods_keys.backspace = press[9] ? 1 : 0, mods_keys.clear = press[8];
+    }
+    bool tab_left = (!mods_typing && press[10]) || pad(HOS_PAD_LSHOULDER) || pad(HOS_PAD_LTRIGGER);
+    bool tab_right = (!mods_typing && press[11]) || press[12] || pad(HOS_PAD_RSHOULDER) || pad(HOS_PAD_RTRIGGER);
     if (press[12] && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) tab_left = true, tab_right = false;
     bool changed = menu_refresh;
     menu_refresh = false;
@@ -3294,6 +3505,7 @@ void menu_tick() {
         if (open_now.load()) dlss_probe(), dlss_fg_probe(), fsr4_probe(), fsr4fg_probe();   // (whether the Upscaler row can offer DLSS and FSR here: asked once)
         if (open_now.load()) refresh_mics();   // (the microphones as they are now)
         if (open_now.load()) refresh_outs();   // (heylisten: and the outputs)
+        if (open_now.load()) refresh_screens();   // (and the screens)
     }
     if (open_now.load() && page == 5) {   // (hookshot) the restart question: Later (the default) or Restart now
         if (mouse) {   // (a button under the cursor chosen, a click on it pressed, a right click is Later; no list: the wheel does nothing)
@@ -3308,7 +3520,7 @@ void menu_tick() {
         } else if (press[7]) {   // (Restart now: everything saved, then the window closes as the player would close it)
             logf("menu: restart now, to apply %s", restart_list(", ").c_str());
             save();
-            pipeline_cache_save(true);
+            pipeline_cache_save_within(kRestartSaveMs);
             open_now = false, page = 0, changed = true;
             PostMessageA(app_window(), WM_APP + 9, 0, 0);
         }
@@ -3497,11 +3709,19 @@ void menu_tick() {
                 }
             } else if (on_row && (moved || ptr.pressed) && hit.index != sel) {
                 sel = hit.index, changed = true;
+            } else if (hit.part == menu_hit::kMods && cur_tab == TAB_MODS && moved && !(ptr.pressed & HOS_MOUSE_LEFT)) {
+                modmenu::point(hit.index, hit.side);
+                changed = true;
             }
             if ((ptr.pressed & HOS_MOUSE_LEFT) && drag_row < 0) {
                 if (hit.part == menu_hit::kTabPrev) tab_left = true;
                 else if (hit.part == menu_hit::kTabNext) tab_right = true;
                 else if (hit.part == menu_hit::kTab && hit.index != cur_tab) cur_tab = hit.index, changed = true;
+                else if (hit.part == menu_hit::kMods && cur_tab == TAB_MODS) {   // (a cell of the Mods page: chosen, then pressed)
+                    modmenu::point(hit.index, hit.side);
+                    mods_keys.confirm = true;
+                    changed = true;
+                }
                 else if (hit.part == menu_hit::kSlider) {
                     Row& d = rows[tab_row_to_global(cur_tab, hit.index)];
                     drag_row = hit.index;
@@ -3522,6 +3742,7 @@ void menu_tick() {
             // values change by a click on their arrows or halves, a slider's drag, Left and Right, A and Enter)
             if (ptr.wheel && drag_row < 0) wheel_rows[cur_tab] += ptr.wheel, changed = true;
         }
+        if (press[5] && cur_tab == TAB_MODS && modmenu::consumes_back()) mods_keys.back = true, press[5] = false, changed = true;   // (a question or a job of the Mods tab takes Esc)
         if (press[5] && cur_tab == TAB_MOTION) cur_tab = TAB_CONTROLS, press[5] = false, changed = true;   // (back)
         if (press[5] && pending) pending = nullptr, changed = true;   // (a Restart or Quit waiting for its second press: cancelled)
         else if (press[5] && cur_tab == TAB_MOTION) cur_tab = TAB_CONTROLS, press[5] = false, changed = true;   // (back)
@@ -3531,6 +3752,21 @@ void menu_tick() {
         if ((tab_left || tab_right) && cur_tab == TAB_MOTION) cur_tab = TAB_CONTROLS;
         if (tab_left) cur_tab = (cur_tab + TAB_COUNT - 1) % TAB_COUNT, changed = true;
         else if (tab_right) cur_tab = (cur_tab + 1) % TAB_COUNT, changed = true;
+        if (cur_tab == TAB_MODS) {   // (the Mods tab: its own keys; Esc closes the menu unless it stops a question or a job)
+            static bool mods_started = false;
+            if (!mods_started) {
+                mods_started = true;
+                std::string dir = ini_path();
+                dir.resize(dir.find_last_of("\\/"));
+                modmenu::shown(dir, [](const char* t) { logf("%s", t); });
+            }
+            mods_keys.up = press[1], mods_keys.down = press[2], mods_keys.left = press[3], mods_keys.right = press[4];
+            mods_keys.confirm |= press[7], mods_keys.page_prev = press[13], mods_keys.page_next = press[14];
+            const int got = modmenu::input(mods_keys);
+            if (modmenu::tick(prof_now()) || (got & modmenu::kChanged)) changed = true;
+            if (got & modmenu::kBackUsed) open_now = true;   // (the question or the job, not the menu, took the Esc)
+            else if (press[5]) open_now = false;
+        } else {
         const int tab_count = tab_row_count(cur_tab);
         int& selected = tab_selected[cur_tab];
         if (selected >= tab_count) selected = tab_count - 1;   // (a row gone since: the debug tools with them turned off)
@@ -3555,7 +3791,7 @@ void menu_tick() {
                     pending = &r, changed = true;
                 } else {   // (as Restart now: saved first, as the window's own close does not force the pipeline cache)
                     save();
-                    pipeline_cache_save(true);
+                    pipeline_cache_save_within(kRestartSaveMs);
                     pending = nullptr;
                     if (&r == &rows[kRestartRow]) {   // (the restart question's Restart now: the window closes, then the game starts again)
                         logf("menu: restart");
@@ -3584,6 +3820,7 @@ void menu_tick() {
             else marquee_next = now + kMarqueeStep;
             changed = true;
         }
+        }   // (not the Mods tab)
     }
     {   // (hookshot) the window lets the mouse go while the menu is open, and takes it back after (host/display.c)
         static bool told = false;

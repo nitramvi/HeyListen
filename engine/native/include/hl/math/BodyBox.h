@@ -5,7 +5,7 @@
 // caller gives the values the function reads and gets back the body as the function leaves it and the records it
 // appends to the thread's streams; nothing is written to the game here. It declines (returns false, the reason in
 // `why`) where the exactness rules do not cover a value, and on the paths it does not answer: a shape whose box is
-// not one of the two native kernels', the swept cast (0x817d8c90), no thread context, a stream block that is full.
+// not a native kernel's, the swept cast (0x817d8c90) of a body with the inline path (flag +140 bit 3), no thread context, a stream block that is full.
 #ifndef HL_MATH_BODY_BOX_H
 #define HL_MATH_BODY_BOX_H
 
@@ -65,6 +65,16 @@ struct BodyUpdateIn {
     const float* box_frame;    // box: shape +128, four float4
     float box_radius;          // box: shape +104
     const float* vertex_start; // the starting bound of 0x81746440 (4 floats)
+    // kinds 4 (0x81a011b0) and 5 (0x818556f0): the shape's floats and G's constants they read
+    float table_entry[24];     // 4: the first 96 bytes of the table entry
+    float shape120[6];         // 5: shape +120 .. +143
+    uint16_t shape118;         // 5: the 16-bit scale at shape +118
+    float g96_2;               // 5: G +104
+    // the swept cast (0x817d8c90): whether it is answered, G's integration constants, and the six index vectors of the
+    // constant tables the guest reads (taken from guest memory by the caller)
+    bool swept_on;
+    float g1008[2], g1024[2], g1040[2];
+    uint8_t swept_tbl[6][16];
     // streams (when there is a thread context): the moved-bodies block's header, and whether the second stream is
     // there, with its block's header (blocks are the same when same_block)
     bool has_ctx;
@@ -91,6 +101,9 @@ struct BodyUpdateOut {
 };
 
 bool body_box_update(const BodyUpdateIn& in, BodyUpdateOut& out, BodyDecline& why);
+// The same function with every operation tested one at a time (hl/math/Exact.h's Guard): the exact path of the fast one's
+// blocks, and the reference the fuzz test compares it with. Same results and same declines, only slower.
+bool body_box_update_scalar(const BodyUpdateIn& in, BodyUpdateOut& out, BodyDecline& why);
 
 }   // namespace hl::math
 

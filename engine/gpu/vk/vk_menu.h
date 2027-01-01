@@ -54,7 +54,8 @@ struct Options {
     int show_fps = 0;
     int menu_shortcut = 0;   // 0 Insert or F1, 1 Insert only, 2 F1 only
     int menu_size = 0;   // (hookshot) the overlays' size: 0 Auto, 1 Small, 2 Medium, 3 Large (gpu/vk/vk_ui.h unit)
-    int fullscreen = 0;   // borderless, at the monitor's size: F11 is the same setting
+    int fullscreen = 0;   // Display mode: 0 Windowed, 1 Borderless (at the monitor's size), 2 Fullscreen (borderless popup that Windows can flip); F11 is the same toggle
+    int screen = 0;       // Screen / monitor: 0 Auto (current monitor), 1..N monitor index (saved as screen=)
     int gpu_device = 0;   // graphics card index: 0 Auto, 1..N device 0..N-1 (gpu/vk/vk_main.cpp; RX_VK_DEVICE)
     int vsync = 0;   // V-Sync (present_mode.h): 0 Off (mailbox, else immediate: as before), 1 On (FIFO, the count below); the swapchain made again at once (RX_VK_FIFO, RX_VK_IMMEDIATE over it)
     int vsync_mode = 1;   // V-Sync mode (present_mode.h), with V-Sync On: 0 FIFO (double buffering) (2 images: less delay, a missed refresh waits a whole one), 1 FIFO (triple buffering) (3: the default, today's On), 2 Mailbox (triple buffering) (MAILBOX, 3 or 4 with frame generation, where the surface lists it); saved as vsync_mode
@@ -78,6 +79,9 @@ struct Options {
     int gyro_inv_y = 0;   // the motion aim's vertical turned around
     int gyro_deadzone = 1;   // the motion's deadzone: 0 tight, 1 standard (the console's default), 2 loose
     int prompts = 0;      // the button icons: 0 Auto (the controller), 1 Switch, 2 Xbox, 3 PS4, 4 PS5, 5 Steam Deck, 6 Keyboard (host/prompts.c)
+    int aniso = 0;        // (RENDER1, ported from Longshot's row) Anisotropic filtering: 0 Game's own, 1 2x, 2 4x, 3 8x, 4 16x (vk_draw.cpp aniso_override). Read once, at the start; saved as anisotropic_filtering; RX_VK_ANISO over it
+    int grass_distance = 3;   // (Longshot #1382, ported) Grass distance: how far the short decorative blades reach, 0 a quarter, 1 half, 2 three quarters, 3 Game's (the default), 4 2x, 5 3x, 6 4x (vk_draw.cpp grass_reach; grass_distance.h). Applies at once; saved as grass_distance; RX_VK_GRASS_DISTANCE=<factor> over it
+    int shadow_res = 0;   // (RENDER1) Shadow resolution: 0 Auto (the game's, half on a card of 4.5 GB or less), 1 Game's, 2 Half, 3 Quarter, 4 Eighth, each way (vk_texture.cpp, RX_VK_SHADOW_SHIFT). Read when the map is made; saved as shadow_resolution
     int tex_low = 0;      // (HeyListen) Texture resolution: 0 High (every level of the game's textures), 1 Low (large ones lose their top level, 4x smaller; vk_texture.cpp, tex_low.h). Read once, at the start; saved as texture_resolution; RX_VK_TEX_LOW over it
     int robust = 0;       // bounds-checked buffer access: 0 Auto (on), 1 Off, 2 On (gpu/vk/vk_main.cpp; RX_VK_ROBUST)
     int descriptor_reuse = 0;  // a draw keeps its descriptors through other slots' registrations (gpu/vk/vk_draw.cpp; RX_VK_DESC_SLOTGEN)
@@ -87,11 +91,13 @@ struct Options {
     int preset = 0;       // quality preset: 0 Custom, 1 Lowest (integrated GPU), 2 Minimum (4GB), 3 Low (6GB), 4 Balanced (8GB), 5 High (12GB), 6 Ultra (16GB+)
     int vram_mb = 0;      // dynamic texture cache budget limit in MB
     int mirror_mb = 0;    // staging mirror limit in MB
-    int volume = 100;     // (hookshot, 2c87e357) the game's whole sound in percent, 0 to 100, heard at once (host/nn_audio.c, HL_OPT_VOLUME in vk_opt_ids.h)
+    int volume = 100;     // (hookshot, 2c87e357) the game's whole sound in percent, 0 to 200, heard at once (host/nn_audio.c, HL_OPT_VOLUME in vk_opt_ids.h; 200, issue #146)
     int audio_output = 0; // (hookshot) the speakers the game mixes for: 0 Auto (the default output's), 1 Stereo, 2 5.1; read once, at the start (host/nn_audio.c; HOS_AUDIO_CHANNELS)
     int first_person = 0;   // the view from Link's eyes, his head hidden (host/hos_main.c; HL_OPT_FIRST_PERSON)
     int skip_title = 0;   // (longshot) start with the most recent save, pressing through the title and its file list (host/oot_autoload.c); read at the start
     int discord = 1;   // (hookshot) the Discord status (host/discord_rpc.c): 1 on, shown while a Discord client runs on this PC
+    int multiplayer = 0;   // (heylisten) "Multiplayer (experimental)" (host/hl_coop.c): 0 off (the default), 1 host, 2 join; saved as multiplayer=, read once at the start
+    int multiplayer_port = 0;   // the UDP port: 47500 + this (0..9); saved as multiplayer_port=
     int update_check = 1;   // (heylisten) "Check for updates" (host/hos_update.c): 1 the offer at the start (the default), 0 off; saved as update_check=
     int send_perf = 0;    // (heylisten) "Send performance statistics" (gpu/vk/perf_report.cpp): 0 off (the default), 1 on; saved as send_performance_stats=
     int send_crash = 0;   // (heylisten) "Send crash reports automatically" (host/hos_crash_dialog.c): 0 off, the crash window asks (the default), 1 on; send_crash_reports=
@@ -112,6 +118,9 @@ void menu_first_run_model(uint32_t vendor_id, uint32_t device_id);
 /// (HeyListen, a proposal: RX_VK_TEX_LOW_FIRST_RUN=1, off by default) A first run, with no options file at all: the Texture resolution row starts on
 /// Low when the card's video memory is 6 GB or less (device_vram_bytes), saved to the file at once; a saved file's choice is never changed
 void menu_first_run_textures();
+/// (issue 118) A discrete card of 4.5 GB or less of video memory starts the Texture resolution row at Low, unless the options file
+/// has the row (the player's choice) or RX_VK_TEX_LOW says otherwise; not saved. Called once the device is known
+void menu_small_discrete_textures(bool discrete);
 /// (a test: RX_VK_TEST_VRAM_MB=<n> takes the card's VRAM as at most n MB wherever the renderer sizes something by it: the
 /// mirrors' budget, the DLSS model row's small-card preset. With RX_VK_TEST_ALLOWED_MB a large card plays a small one's whole
 /// policy. Unset: the card's own)
@@ -145,6 +154,7 @@ bool hdr_forced();
 void psychov35_bank(float* out);
 bool resolution_auto();       // (the game's dynamic resolution: Resolution Auto)
 bool fog_runs();              // (the Volumetric fog row, RX_VK_FOG over it: lowend_rule.h; asked at each fog dispatch: the row applies at once)
+int menu_grass_distance();   // the Grass distance row, 0 to 6 (3 is the game's): read by the replay threads
 int menu_handheld_now();      // (the Handheld profile row, 0 or 1; -1 until the options file is read: host/nn_applet.c tells the game of a change)
 void menu_first_run_lowend(uint32_t vendor_id, bool integrated, bool mesh_shader);
 bool lowend_mirror_not_wait();   // (lowend_rule.h mirror_not_wait for this device: set by menu_first_run_lowend)   // (the Minimum preset and the fog off on a low-end GPU: lowend_rule.h)

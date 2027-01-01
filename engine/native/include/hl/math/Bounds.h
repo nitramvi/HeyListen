@@ -32,20 +32,57 @@ static_assert(sizeof(Box) == 32);
 // Box of n vertices (packed x, y, z, 12 bytes each) under a precise transform: each vertex rotated (three products, then
 // (row0 x + row1 y) + row2 z, separately rounded), the lanes' Arm FMIN / FMAX from start (min = start, max = -start),
 // then the translation added in binary64 and rounded outward to binary32.
-bool vertex_set_box(const float* vertices, int32_t n, const PreciseTransform& t, const float start[4], Box& out);
+// (`blocks` false: every operation through the Guard, the exact path of the four-lane blocks and the reference of their fuzz.)
+bool vertex_set_box(const float* vertices, int32_t n, const PreciseTransform& t, const float start[4], Box& out,
+                    bool blocks = true);
 
 // Box of a segment (two vertices, packed xyz) under a precise transform, then grown by a radius, all in binary32 (guest
 // 0x8174bb00, a capsule's box): each end rotated as (row2 z + (row0 x + row1 y)) for the first and ((row0 x + row1 y)
 // + row2 z) for the second, the low then the high translation added, Arm FMIN / FMAX of the two ends, minus / plus
 // the radius.
-bool segment_box(const float v[6], const PreciseTransform& t, float radius, Box& out);
+bool segment_box(const float v[6], const PreciseTransform& t, float radius, Box& out, bool blocks = true);
 
 // Box of a body's oriented box under a precise transform A. q: the body's four float4 at its +128 (its local frame: the
 // rows' w lanes hold the half extents, q[3] the centre); radius: its convex radius; g: two floats added to the extents
 // (lanes x, y, x, y). The body's frame is composed with A (rows, then the precise translation in two parts), the
 // extents are the absolute rows times the half extents plus the radius, and the box is the binary64 centre minus / plus
 // the extents, rounded outward.
-bool oriented_box_box(const PreciseTransform& a, const float q[4][4], float radius, const float g[2], Box& out);
+bool oriented_box_box(const PreciseTransform& a, const float q[4][4], float radius, const float g[2], Box& out,
+                      bool blocks = true);
+
+// The two shape boxes of the table path that end in 0x80825860 (a box under a precise transform, with G's constants).
+// 0x81a011b0: a shape whose table entry (128 bytes at (shape + 104) + the 64-bit offset stored there + 128 * int32 at shape + 120) holds six float4:
+// axis i's four candidates for the minimum at entry + 32 i, for the maximum at entry + 32 i + 16; the box is the
+// lane-wise Arm FMIN / FMAX over each float4 (w lanes 0). 0x818556f0: a box in the shape's own floats (+120 .. +143)
+// clipped to a cube of half size h (a float from the 16-bit scale at shape + 118) around its centre when the three squared
+// lengths of the transform's rows are within 1e-4 of G + 96's. Both: an empty box (a minimum above its maximum in lane 0, 1 or 2) is passed
+// unchanged, otherwise taken as centre and half extents (times G + 336's
+// pair), rotated by the transform's rows, extents (G + 80's pair + |row0 hx|) + (|row1 hy| + |row2 hz|), the centre in
+// binary64 with the high and low translation, rounded outward.
+// entry: the table entry's first 96 bytes as 24 floats. g80, g336: G's pairs; g96: G + 96's first three floats.
+bool table_shape_box(const float entry[24], const PreciseTransform& t, const float g80[2], const float g336[2], Box& out);
+// s: shape + 120 .. +143 as six floats; scale: the 16-bit value at shape + 118.
+bool scaled_shape_box(const float s[6], uint16_t scale, const PreciseTransform& t, const float g80[2], const float g96[3],
+                      const float g336[2], Box& out);
+
+// The second precise transform of the swept cast (guest 0x817d8c90, lines up to its test of the body's flag +140 bit 3): the
+// body's transform moved by the motion's angular and linear step. Inputs, all values the guest reads: the motion's +120 pair,
+// the state's orientation (+0), centre of mass in binary64 (+16, +24, +32) and its +64 .. +79 and +72 .. +87 floats, G's
+// +96, +336, +1008, +1024 and +1040 pairs, the body's orientation (+160) and the local
+// centre of mass (the rows' w lanes), and six 16-byte index vectors of the guest's constant tables (read from guest memory
+// by the caller, never held here). The result is the new rows and the position in single precision (lo = 0).
+struct SweptIn {
+    float m120[2];
+    float orient[4];
+    double com[3];
+    float s64[4];
+    float s72[4];
+    float g96[2], g336[2], g1008[2], g1024[2], g1040[2];
+    float body_orient[4];
+    float body_com[3];
+    uint8_t tbl[6][16];
+};
+bool swept_transform(const SweptIn& in, PreciseTransform& out);
 
 // A box given as centre (3 floats) and half extents (3 floats) under a 3x4 affine matrix m (four float4 columns: the
 // rotation's three, then the translation): centre' = m0 cx + m1 cy + m2 cz + m3 with the guest's two fused

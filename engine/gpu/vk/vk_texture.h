@@ -31,6 +31,7 @@ struct Texture {
     VkImageUsageFlags usage = 0;
     uint32_t width = 1, height = 1, depth = 1, levels = 1, layers = 1;   // the image's (after skip)
     uint32_t shrink = 0;      // (RX_VK_SHADOW_SHIFT) a huge depth-only shadow map made 2^shrink times smaller than the guest's: its draws' viewport and scissor shrink with it, nothing is uploaded into it
+    uint32_t fit_w = 0, fit_h = 0;   // (RX_VK_DEPTH_BUCKET) the guest's size of a depth-only target made at a size class of its own (width, height): its draws' viewport, scissor and clears are scaled from the guest's size to it, nothing is uploaded into it; 0: made at the guest's size
     uint32_t skip = 0;        // top levels of the texture left out (huge textures: RX_VK_TEX_MAX_DIM, _MAX_MB; the Texture resolution Low)
     uint32_t low_skip = 0;    // (of skip, the levels the Texture resolution option's Low left out: tex_low.h)
     // (a huge array kept whole as a sparse resident image instead: each layer gets device memory when it is first
@@ -53,6 +54,8 @@ struct Texture {
     bool no_attach = false;   // (QUICK1, RX_VK_COMPUTE_ONLY_IMAGES: made without COLOR_ATTACHMENT usage; texture_get's need_attach makes it again)
     bool remake = false;      // (TICK-031: kept as BC1, and an upload brought alpha: made again as BC7 by texture_frame)
     bool bc_resized = false;  // (hookshot-amd: its BC3 image is a resized copy, uneven block levels on AMD; vk_texture.cpp)
+    bool image_empty = false;   // (Longshot de091ae29 port, RX_VK_ASTC_BC1/BC5: its image was made again and holds nothing: the next upload is whole)
+    VkImageCreateInfo ci{};       // (its image's create info as it was made: bc_remake makes it again of another BC format)
     int block_w = 1, block_h = 1, bpb = 0;   // the storage's blocks
     // the game's texture
     uint64_t gpu = 0, guest = 0, guest_size = 0;   // storage (GPU address, guest address, bytes)
@@ -136,6 +139,10 @@ void texture_upload_watch(std::atomic<bool>* flag);
 bool texture_copy_into_bc(VkCommandBuffer cmd, Texture* src, uint32_t src_level, uint32_t src_layer, int sx, int sy,
                           Texture* dst, uint32_t dst_level, uint32_t dst_layer, int dx, int dy, uint32_t w, uint32_t h,
                           uint32_t layers);
+/// (Longshot de091ae29 port, RX_VK_ASTC_BC1/BC5) a texture a copy writes, or reads into another BC image: one kept as BC1 or
+/// BC5 made BC7 first (its blocks are not BC's, or BC5's raw blit gives red and green, not its sampled views' gray), and
+/// uploaded whole; true when its image holds its storage's content now
+bool texture_for_copy(Texture* tex);
 /// A texture already found used again (its age, and its contents from guest memory when written since: texture_get's
 /// second half)
 Texture* texture_touch(Texture* tex, bool for_sampling);
@@ -243,7 +250,7 @@ bool game_order();
 /// Full barriers recorded and left out (RX_VK_BARRIER_DEDUPE_OFF=1: none), since the start
 void barrier_stats(int64_t* made, int64_t* left_out);
 // ---- (GPUPOV) the barriers that separate no hazard: RX_VK_BARRIER_AUDIT=1 counts them, RX_VK_BARRIER_HAZARD=<mask> leaves the
-// proveably unneeded ones out (off by default: see the notes in vk_texture.cpp). A Texture* names a target written since the
+// proveably unneeded ones out (3 by default, 0 turns it off: see the notes in vk_texture.cpp). A Texture* names a target written since the
 // command buffer's last recorded full barrier. ----
 struct Texture;
 bool hazard_audit_on();
@@ -281,7 +288,7 @@ void note_pass_end(VkCommandBuffer cmd);
 void pass_start_barrier(VkCommandBuffer cmd);
 /// Pass starts with the fragment-stage barrier, since the start
 int64_t pass_barriers_relaxed();
-bool game_barrier_narrow_on();   // (TICK-057: RX_VK_GAME_BARRIER_NARROW)
+bool game_barrier_narrow_on();   // (TICK-057: RX_VK_GAME_BARRIER_NARROW, on by default)
 void game_fragment_barrier(VkCommandBuffer cmd);   // (TICK-057: the game's ORDER_FRAGMENTS barrier, fragment stages only)
 void trust_stats(int64_t* pass_left, int64_t* pass_attach, int64_t* dispatch_left, int64_t* game_narrow);   // (TICK-057)
 int64_t barriers_left_out_par();   // (TICK-057: of the left out, inside a parallel replay: RX_VK_BARRIER_DEDUPE_PAR)

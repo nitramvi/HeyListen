@@ -538,6 +538,9 @@ public:
     /// Reads the call in the function's order, stopping where it leaves the cached path (decide() on the result says
     /// where); `at`: the command buffer and the list, when the list is called.
     void read(GuestAddr block, GuestAddr drawable, gfx::PrepareInputs& in, gfx::PrepareHandles& at) const;
+    /// As read() for an `in` and an `at` just default constructed (b2-host: read() sets both to their defaults first, a 2.5 KB
+    /// construction and copy a call that a caller who has just constructed them need not pay again).
+    void read_fresh(GuestAddr block, GuestAddr drawable, gfx::PrepareInputs& in, gfx::PrepareHandles& at) const;
     /// The state record's handles (`sp` the caller's stack pointer: the state objects are in the function's frame);
     /// asked only when the call records the state (the function reads the command buffer only then).
     void state_handles(GuestAddr block, uint64_t sp, gfx::PrepareHandles& at) const;

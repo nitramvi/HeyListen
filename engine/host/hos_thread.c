@@ -10,6 +10,7 @@
 #include "hos_crash_record.h"
 #include "hos_report_prefixes.h"
 #include "hos_waitnote.h"
+#include "hos_vcstat.h"
 #include <stdio.h>
 #include <stdlib.h>
 #define WIN32_LEAN_AND_MEAN
@@ -54,6 +55,8 @@ struct HosThread {
        whether it has run without one since an escape (vc_acquire; until its next block, hos_vcore_away, or the next
        hos_vcore_back); vc_starved: waiting longer than HOS_VCORE_STARVE_US (it goes first at the next release) */
     int vc_held, vc_last, vc_queued, vc_escaped, vc_starved;
+    unsigned vc_wmask;   /* (CRIT3: the cores it was counted on in vc_wq_pri while queued; 0: not counted) */
+    int vc_wprio, vc_wstarved;
     volatile int vc_kick;
     int64_t vc_since, vc_took;   /* (when it began to wait for a core; when it took the one it holds) */
     /* (relink, pixl27: HOS_BG_CAP) a background thread: until when it waits for the cores held to be few enough, and until
@@ -98,6 +101,155 @@ static HosThread *threads[1024];
 static int nthreads;
 static volatile LONG64 next_id = 0x50;
 
+/* (CRIT3) HOS_VC_STAT=1: the scheduling machinery's counters (hos_vcstat.h), per thread, folded by class every 5 s */
+int hos_vs_on;
+_Thread_local HosVcStat *hos_vs_me;
+static HosVcStat vs_tab[96];
+static volatile LONG vs_n;
+static volatile LONG64 vs_next_report;
+__attribute__((constructor)) static void vs_init(void) {
+    // (CRIT3) HOS_VC_STAT=1 (measurement): "vcstat:" log lines every 5 s, per thread class: vc_lock takes and contention, vcore waits by the holder's priority, yields, guest sleeps, the culling poll's rounds, the nn::os spins, context switches (off by default)
+    const char *e = getenv("HOS_VC_STAT");
+    hos_vs_on = e && e[0] && e[0] != '0';
+}
+HosVcStat *hos_vs_register(void) {
+    if (hos_vs_me) return hos_vs_me;
+    const LONG i = InterlockedIncrement(&vs_n) - 1;
+    if (i >= (LONG)(sizeof vs_tab / sizeof vs_tab[0])) return NULL;
+    HosVcStat *s = &vs_tab[i];
+    const char *n = cur ? cur->name : "";
+    s->cls = !strncmp(n, "ModuleSystemWorker", 18) || !strcmp(n, "sead::MainThread") ? 'M'
+             : !strncmp(n, "BaseProcExecutor", 16) ? 'E' : 'O';
+#if defined(_WIN32) && !defined(__EMSCRIPTEN__)
+    s->tid = (unsigned)GetCurrentThreadId();
+#endif
+    hos_vs_me = s;
+    return s;
+}
+#if defined(_WIN32) && !defined(__EMSCRIPTEN__)
+/* the kernel's context-switch count of each of this process's threads (SystemProcessInformation: x64 layout, the process
+   record is 0x100 bytes, then one 0x50-byte record per thread: ClientId.UniqueThread at +0x30, ContextSwitches at +0x40) */
+typedef LONG (WINAPI *VsNtQsi)(ULONG, PVOID, ULONG, PULONG);
+static void vs_ctx_switches(int64_t out[3]) {
+    static VsNtQsi q;
+    static char *buf;
+    static ULONG cap = 1 << 20;
+    if (!q) q = (VsNtQsi)(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQuerySystemInformation");
+    if (!q) return;
+    if (!buf) buf = (char *)malloc(cap);
+    ULONG len = 0;
+    LONG st;
+    while ((st = q(5, buf, cap, &len)) == (LONG)0xC0000004L) {   /* STATUS_INFO_LENGTH_MISMATCH */
+        cap = len > cap ? len + (1 << 16) : cap * 2;
+        free(buf);
+        buf = (char *)malloc(cap);
+        if (!buf) return;
+    }
+    if (st < 0) return;
+    const uintptr_t me = (uintptr_t)GetCurrentProcessId();
+    for (char *p = buf;;) {
+        const ULONG next = *(ULONG *)p, nth = *(ULONG *)(p + 4);
+        if (*(uintptr_t *)(p + 0x50) == me) {
+            const LONG n = vs_n < 96 ? vs_n : 96;
+            for (ULONG k = 0; k < nth; k++) {
+                const char *th = p + 0x100 + (size_t)k * 0x50;
+                const unsigned tid = (unsigned)*(uintptr_t *)(th + 0x30);
+                const unsigned cs = *(const unsigned *)(th + 0x40);
+                for (LONG i = 0; i < n; i++)
+                    if (vs_tab[i].tid == tid) {
+                        out[vs_tab[i].cls == 'M' ? 0 : vs_tab[i].cls == 'E' ? 1 : 2] += cs;
+                        break;
+                    }
+            }
+            break;
+        }
+        if (!next) break;
+        p += next;
+    }
+}
+#else
+static void vs_ctx_switches(int64_t out[3]) { (void)out; }
+#endif
+/* every 5 s (from a vcore call, whoever comes first): per class, the counters' change since the last report, a second */
+static void hos_vs_report(void) {
+    const int64_t now = hos_now_ns();
+    const LONG64 due = vs_next_report;
+    if (now < due) return;
+    if (InterlockedCompareExchange64(&vs_next_report, now + 5000000000LL, due) != due) return;
+    static int64_t last[3][VS_N], last_cs[3], last_t;
+    int64_t sum[3][VS_N], cs[3] = {0, 0, 0};
+    memset(sum, 0, sizeof sum);
+    const LONG n = vs_n < 96 ? vs_n : 96;
+    for (LONG i = 0; i < n; i++) {
+        const int c = vs_tab[i].cls == 'M' ? 0 : vs_tab[i].cls == 'E' ? 1 : 2;
+        for (int k = 0; k < VS_N; k++) sum[c][k] += __atomic_load_n(&vs_tab[i].v[k], __ATOMIC_RELAXED);
+    }
+    vs_ctx_switches(cs);
+    if (last_t) {
+        const double s = (now - last_t) / 1e9;
+        static const char cl[3] = {'M', 'E', 'O'};
+        for (int c = 0; c < 3; c++) {
+            int64_t d[VS_N];
+            for (int k = 0; k < VS_N; k++) d[k] = sum[c][k] - last[c][k];
+#define R(k) (d[k] / s)
+#define U(k) (d[k] / s / 1e3)
+            hos_log("vcstat %c: a second: ctxsw %.0f; vc_lock %.0f (contended %.0f, wait %.0f us, held %.0f us); vcore acquires %.0f, "
+                    "waits %.0f (%.0f us; behind worse %.0f %.0f us, as good %.0f %.0f us), cv sleeps %.0f; yields %.0f (locked %.0f, gave %.0f); "
+                    "sleeps %.0f (%.0f us, SwitchToThread %.0f); cull again %.0f (kept %.0f), cull waits %.0f (%.0f us); "
+                    "spins %.0f (set %.0f, timed out %.0f, skipped %.0f, %.0f us)",
+                    cl[c], (cs[c] - last_cs[c]) / s, R(VS_LOCK), R(VS_LOCK_CONT), U(VS_LOCK_WAIT_NS), U(VS_LOCK_HOLD_NS), R(VS_ACQ),
+                    R(VS_ACQ_WAIT), U(VS_ACQ_WAIT_NS), R(VS_ACQ_LOW), U(VS_ACQ_LOW_NS), R(VS_ACQ_EQ), U(VS_ACQ_EQ_NS), R(VS_ACQ_CV),
+                    R(VS_YIELD), R(VS_YIELD_LOCKED), R(VS_YIELD_GAVE), R(VS_SLEEP), U(VS_SLEEP_NS), R(VS_SWITCH), R(VS_CULL_AGAIN),
+                    R(VS_CULL_KEPT), R(VS_CULL_WAIT), U(VS_CULL_WAIT_NS), R(VS_SPIN), R(VS_SPIN_OK), R(VS_SPIN_MISS), R(VS_SPIN_SKIP),
+                    U(VS_SPIN_NS));
+#undef R
+#undef U
+        }
+    }
+    memcpy(last, sum, sizeof last);
+    memcpy(last_cs, cs, sizeof last_cs);
+    last_t = now;
+}
+/* vc_lock with its counters (the vcore block below uses these; tests that cut the block out get plain-lock fallbacks) */
+static inline void vs_lock_take(PSRWLOCK l) {
+    if (!__builtin_expect(hos_vs_on, 0)) {
+        AcquireSRWLockExclusive(l);
+        return;
+    }
+    HosVcStat *s = hos_vs();
+    if (TryAcquireSRWLockExclusive(l)) {
+        if (s) s->v[VS_LOCK]++;
+    } else {
+        const int64_t t0 = hos_now_ns();
+        AcquireSRWLockExclusive(l);
+        if (s) s->v[VS_LOCK]++, s->v[VS_LOCK_CONT]++, s->v[VS_LOCK_WAIT_NS] += hos_now_ns() - t0;
+    }
+    if (s) s->hold_t0 = hos_now_ns();
+}
+static inline void vs_lock_hold_end(void) {   /* (before the lock is let go, or slept on) */
+    if (__builtin_expect(hos_vs_on, 0)) {
+        HosVcStat *s = hos_vs();
+        if (s && s->hold_t0) s->v[VS_LOCK_HOLD_NS] += hos_now_ns() - s->hold_t0, s->hold_t0 = 0;
+    }
+}
+static inline void vs_lock_hold_again(void) {   /* (after a condition-variable sleep took the lock back) */
+    if (__builtin_expect(hos_vs_on, 0)) {
+        HosVcStat *s = hos_vs();
+        if (s) s->hold_t0 = hos_now_ns();
+    }
+}
+static inline void vs_lock_give(PSRWLOCK l) {
+    vs_lock_hold_end();
+    ReleaseSRWLockExclusive(l);
+}
+#define VS_LOCK_TAKE(l) vs_lock_take(l)
+#define VS_LOCK_GIVE(l) vs_lock_give(l)
+#define VS_HOLD_END() vs_lock_hold_end()
+#define VS_HOLD_AGAIN() vs_lock_hold_again()
+#define VS_ADD(k, n) hos_vs_add(k, n)
+#define VS_ON() hos_vs_on
+#define VS_REPORT() do { if (__builtin_expect(hos_vs_on, 0)) hos_vs_report(); } while (0)
+
 HosThread *hos_self(void) { return cur; }
 /* (HeyListen native engine, host/hl_host.c) The calling host thread goes on as guest thread t, on t's own guest context
    (hos_ctx()), and back: returns who it was before. t's own host thread must stand still in host code meanwhile, as it
@@ -128,9 +280,11 @@ static void pin_by_core(HosThread *t) {
     (void)t;
 #endif
 }
+void hos_vcore_recount(HosThread *t);   /* (CRIT3: below, in the virtual-core block) */
 void hos_thread_affinity(HosThread *t, int ideal, uint64_t mask) {
     if (ideal >= 0) t->ideal_core = ideal;
     if (mask) t->core_mask = mask;
+    hos_vcore_recount(t);
     pin_by_core(t);
 }
 uint64_t hos_thread_mask(HosThread *t) { return t->core_mask; }
@@ -167,6 +321,7 @@ void hos_thread_stack(HosThread *t, uint64_t *addr, uint64_t *size) { *addr = t-
 int hos_thread_priority(HosThread *t, int set, int value) {
     int old = t->priority;
     if (set) t->priority = value;
+    if (set && value != old) hos_vcore_recount(t);
     return old;
 }
 
@@ -418,7 +573,21 @@ void hos_fatal(Ctx *c, const char *fmt, ...) {
 }
 
 /* Traps from the lifted code (rt/a64_rt.c): name the thread, then stop. */
+extern const int hos_added_count;   /* (gen/hos_image.c, nx2/subsdk_mods.py: the modules exeFS mods add) */
+extern const uint64_t hos_added_span[][2];
+extern const char *const hos_added_mod[];
 void a64_on_trap(Ctx *c, uint64_t pc, uint32_t insn, const char *why) {
+    /* (a jump to an address with no lifted function in a build with added modules: say which mod, plainly. A BLR's site is
+       the instruction before x30; a BR leaves no site, so every added module is named then) */
+    for (int i = 0; i < hos_added_count && !insn; i++)
+        if (c->x[30] - 4 >= hos_added_span[i][0] && c->x[30] - 4 < hos_added_span[i][1]) {
+            hos_log("mods: the added module of mods/%s called %#llx, which is no translated function of the game: the game stops. "
+                    "Turn that mod off (put - before its folder's name) and build again", hos_added_mod[i], (unsigned long long)pc);
+            break;
+        } else if (i == hos_added_count - 1)
+            for (int k = 0; k < hos_added_count; k++)
+                hos_log("mods: this build has the added module of mods/%s: if it made this jump to %#llx (no translated function), "
+                        "turn it off and build again", hos_added_mod[k], (unsigned long long)pc);
     hos_fatal(c, "%s at %#llx (insn %08x)", why, (unsigned long long)pc, insn);
 }
 
@@ -557,8 +726,10 @@ static void thread_gen_bump(void) { InterlockedIncrement(&thread_gen); }
 static HosThread *thread_of_scan(uint64_t guest_tt) {
     HosThread *r = NULL;
     AcquireSRWLockShared(&threads_lock);
+    /* A ThreadType address can outlive the record that first used it. Registry order is not creation order: a destroy
+       fills its hole with the last entry. The record created last on the address answers, whatever its position. */
     for (int i = 0; i < nthreads; i++)
-        if (threads[i]->guest_tt == guest_tt) { r = threads[i]; break; }
+        if (threads[i]->guest_tt == guest_tt && (!r || threads[i]->id > r->id)) r = threads[i];
     ReleaseSRWLockShared(&threads_lock);
     return r;
 }
@@ -673,6 +844,7 @@ static DWORD WINAPI thread_main(void *p) {
     return 0;
 }
 
+void hos_stack_watch_check(const char *why);   /* nvdrv.c: HL_STACK_WATCH_CHECK=1 */
 HosThread *hos_thread_create(uint64_t guest_tt, uint64_t entry, uint64_t arg, uint64_t stack, uint64_t stack_size,
                              int priority, int core) {
     HosThread *t = (HosThread *)calloc(1, sizeof *t);
@@ -687,6 +859,7 @@ HosThread *hos_thread_create(uint64_t guest_tt, uint64_t entry, uint64_t arg, ui
     snprintf(t->name, sizeof t->name, "Thread_%llx", (unsigned long long)entry);
     setup_guest(t);   /* FPCR starts at 0, as the kernel does it; TOTK sets FZ itself (nnMain+0x474, thread entries) */
     track(t);
+    hos_stack_watch_check("thread created");
     return t;
 }
 
@@ -848,6 +1021,36 @@ uint64_t hos_reserved_cpus(void) {
     return mask;
 }
 
+/* (GAMECPU3, HOS_SPIN_AUTO=<n>, off by default) The game's busy threads: the guest cores it runs at once (six), the presenting thread and
+   the renderer's ordering thread: eight. A wait that spins keeps its virtual core and a logical processor for up to HOS_SPIN_US
+   (20 us) before it blocks; with fewer physical cores for the game than busy threads that logical processor is the sibling of a
+   thread that works, and the spinner's issue slots are taken from it (and its virtual core from a runnable guest thread). So with
+   HOS_SPIN_AUTO=1 (n = 8) or =<n> the default spin is 0 when the PC has fewer than n physical cores for the game (the cores of
+   the PC less the one hos_reserved_cpus keeps for the replay), and 20 us otherwise. HOS_SPIN_US, when set, is the answer */
+static int game_physical_cores(void) {
+    SYSTEM_LOGICAL_PROCESSOR_INFORMATION info[256];
+    DWORD len = sizeof info;
+    if (!GetLogicalProcessorInformation(info, &len)) return 0;
+    int n = 0;
+    for (DWORD i = 0; i < len / sizeof info[0]; i++)
+        if (info[i].Relationship == RelationProcessorCore) n++;
+    return n - (hos_reserved_cpus() ? 1 : 0);
+}
+int64_t hos_spin_default_us(void) {
+    static volatile int64_t done = -1;
+    if (done >= 0) return done;
+    int64_t us = 20;   /* (decided in a local: a thread racing this one never reads 20 before the rule's 0) */
+    const char *e = getenv("HOS_SPIN_AUTO");
+    if (e && atoi(e) > 0) {
+        const int need = atoi(e) == 1 ? 8 : atoi(e), have = game_physical_cores();
+        if (have > 0 && have < need) us = 0;
+        hos_log("threads: HOS_SPIN_AUTO=%s: %d physical cores for the game, %d wanted for spinning: waits spin %lld us", e, have, need,
+                (long long)us);
+    }
+    done = us;
+    return us;
+}
+
 void hos_thread_pin(void *h, const char *name) {
     const uint64_t reserved = hos_reserved_cpus();
     if (reserved) {
@@ -938,6 +1141,7 @@ static void sleep_away(int64_t ns, int guest) {
     const int64_t w0 = hos_now_ns();
     sleep_ns(ns, guest);
     hos_wn_add(HOS_WN_SLEEP, hos_now_ns() - w0);
+    if (__builtin_expect(hos_vs_on, 0)) hos_vs_add(VS_SLEEP, 1), hos_vs_add(VS_SLEEP_NS, hos_now_ns() - w0);
     if (away) hos_vcore_back();
 }
 void hos_sleep_ns(int64_t ns) { sleep_away(ns, 0); }
@@ -1001,6 +1205,13 @@ static void sleep_ns(int64_t ns, int guest) {
                 return;
             }
             while (hos_now_ns() < until) { YieldProcessor(); YieldProcessor(); YieldProcessor(); YieldProcessor(); }
+            return;
+        }
+        if (__builtin_expect(hos_vs_on, 0)) {
+            while (hos_now_ns() < until) {
+                hos_vs_add(VS_SWITCH, 1);
+                if (!SwitchToThread()) YieldProcessor();
+            }
             return;
         }
         while (hos_now_ns() < until)
@@ -1398,6 +1609,7 @@ HLE(_ZN2nn2os15InitializeFiberEPNS0_9FiberTypeEPFS2_PvES3_S3_mi) {
         hos_log("fiber %#llx: function %#llx arg %#llx stack %#llx+%#llx flags %d", (unsigned long long)f->ft,
                 (unsigned long long)f->fn, (unsigned long long)f->arg, (unsigned long long)f->stack,
                 (unsigned long long)f->size, (int)ARG(5));
+    hos_stack_watch_check("fiber initialised");
 }
 
 HLE(_ZN2nn2os13FinalizeFiberEPNS0_9FiberTypeE) {
@@ -1454,6 +1666,15 @@ void hos_thread_log_handles(void) {
    core a thread holds. */
 #if !defined(__EMSCRIPTEN__)
 static SRWLOCK vc_lock = SRWLOCK_INIT;
+#ifndef VS_LOCK_TAKE   /* (CRIT3: a test that cuts this block out has no HOS_VC_STAT: plain locks, no counters) */
+#define VS_LOCK_TAKE(l) AcquireSRWLockExclusive(l)
+#define VS_LOCK_GIVE(l) ReleaseSRWLockExclusive(l)
+#define VS_HOLD_END() ((void)0)
+#define VS_HOLD_AGAIN() ((void)0)
+#define VS_ADD(k, n) ((void)0)
+#define VS_ON() 0
+#define VS_REPORT() ((void)0)
+#endif
 static HosThread *vc_owner[16];
 static HosThread *vc_queue[1024];
 static int vc_nq;
@@ -1571,7 +1792,41 @@ static void vc_take(HosThread *t, int c) {
         }
     }
 }
+/* (CRIT3, HOS_VC_YIELD_PRIO) queued waiters by core and priority, and the starved ones: kept under vc_lock in every build,
+   read without it by vc_yield's fast path when the switch is on */
+static int vc_wq_pri[16][64];
+static int vc_nstarved;
+static void vc_wq_count(HosThread *t, int add) {   /* (holding vc_lock) */
+    if (add) {
+        t->vc_wmask = vc_allowed(t);
+        t->vc_wprio = t->priority < 0 ? 0 : t->priority > 63 ? 63 : t->priority;
+    }
+    for (int k = 0; k < 16; k++)
+        if (t->vc_wmask >> k & 1) __atomic_add_fetch(&vc_wq_pri[k][t->vc_wprio], add ? 1 : -1, __ATOMIC_RELEASE);
+    if (!add) {
+        t->vc_wmask = 0;
+        if (t->vc_wstarved) t->vc_wstarved = 0, __atomic_sub_fetch(&vc_nstarved, 1, __ATOMIC_RELEASE);
+    }
+}
+/* a queued thread's mask or priority changed (another thread set it): counted again with the new ones (HOS_VC_YIELD_PRIO's
+   fast path reads the counts) */
+void hos_vcore_recount(HosThread *t) {
+    if (!t || !__atomic_load_n(&t->vc_wmask, __ATOMIC_ACQUIRE)) return;
+    VS_LOCK_TAKE(&vc_lock);
+    if (t->vc_wmask) {
+        const int starved = t->vc_wstarved;
+        const unsigned om = t->vc_wmask;
+        const int op = t->vc_wprio;
+        vc_wq_count(t, 1);   /* (the new mask and priority counted before the old ones are taken off: an extra count for a moment only
+                                sends a yield through the lock, a missing one could let it skip a waiter) */
+        for (int k = 0; k < 16; k++)
+            if (om >> k & 1) __atomic_sub_fetch(&vc_wq_pri[k][op], 1, __ATOMIC_RELEASE);
+        t->vc_wstarved = starved;
+    }
+    VS_LOCK_GIVE(&vc_lock);
+}
 static void vc_dequeue(HosThread *t) {
+    if (t->vc_wmask) vc_wq_count(t, 0);
     for (int i = 0; i < vc_nq; i++)
         if (vc_queue[i] == t) {
             const int last = vc_nq - 1;
@@ -1794,6 +2049,40 @@ static void vc_where(HosThread *h, char *out, size_t cap) {
 #endif
 }
 #endif
+#if defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__linux__)
+/* (Claw 20/12) Where the guest thread of that name is now, for nn_vi.c's stall watch: its host instruction pointer (vc_where:
+   HeyListen.exe+<offset>, HeyListen.sym names the lifted function) and its guest lr as of its last call out of lifted code (a
+   thread blocked in a host call, a file's or a wait's, is there); with frames, the guest frame chain from x29 as hos_thread_dump
+   reads it. 0: no thread of that name */
+int hos_thread_where(const char *name, char *out, size_t cap, int frames) {
+    int found = 0;
+    out[0] = 0;
+    AcquireSRWLockShared(&threads_lock);
+    for (int i = 0; i < nthreads && !found; i++) {
+        HosThread *t = threads[i];
+        if (!t->handle || strcmp(t->name, name)) continue;
+        found = 1;
+        char at[200];
+        vc_where(t, at, sizeof at);
+        const Ctx *c = &t->ctx;
+        int n = snprintf(out, cap, "%s (guest lr %#llx)", at[0] ? at : " at ?", (unsigned long long)c->x[30]);
+        if (frames && n > 0 && (size_t)n < cap) {
+            n += snprintf(out + n, cap - n, "; frames");
+            uint64_t fp = c->x[29];
+            for (int k = 0; k < 16 && fp && !(fp & 15) && fp < HOS_GUEST_SPACE && n > 0 && (size_t)n < cap - 24; k++) {
+                MEMORY_BASIC_INFORMATION mbi;
+                if (!VirtualQuery(GP(fp), &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) break;
+                n += snprintf(out + n, cap - n, " %#llx", (unsigned long long)G64(fp + 8));
+                const uint64_t next = G64(fp);
+                if (next <= fp) break;
+                fp = next;
+            }
+        }
+    }
+    ReleaseSRWLockShared(&threads_lock);
+    return found;
+}
+#endif
 static void vc_acquire(HosThread *t) {
     static int64_t esc_better = -1, esc_eq, slice, starve;
     if (esc_better < 0) {
@@ -1807,7 +2096,8 @@ static void vc_acquire(HosThread *t) {
     if (!my_tid) my_tid = (int)syscall(SYS_gettid);
     t->vc_tid = my_tid;
 #endif
-    AcquireSRWLockExclusive(&vc_lock);
+    VS_LOCK_TAKE(&vc_lock);
+    VS_ADD(VS_ACQ, 1);
     vc_st.takes++;
     if (vc_bg_cap() && t->priority > 18) {   /* (vc_bg_cap: how long it waits for the cores held to be few enough) */
         const int64_t now = hos_now_ns();
@@ -1816,8 +2106,14 @@ static void vc_acquire(HosThread *t) {
     int c = vc_free_for(t);
     if (c >= 0) {
         vc_take(t, c);
-        ReleaseSRWLockExclusive(&vc_lock);
+        VS_LOCK_GIVE(&vc_lock);
         return;
+    }
+    int vs_low = 0;   /* (HOS_VC_STAT: the holder of its first allowed core is worse than t) */
+    if (VS_ON()) {
+        const unsigned am = vc_allowed(t);
+        HosThread *h = am ? vc_owner[__builtin_ctz(am)] : NULL;
+        vs_low = h && h->priority > t->priority;
     }
     /* (TICK-058) the record says whom it waits behind: a = its allowed cores | its priority << 8 | the holder's << 16,
        b = the holder of its first allowed core (tools/bench/critpath.py names it) */
@@ -1835,6 +2131,7 @@ static void vc_acquire(HosThread *t) {
     t->vc_since = t0;
     t->vc_queued = 1;
     if (vc_nq < 1024) {
+        vc_wq_count(t, 1);
         vc_queue[vc_nq] = t;
         __atomic_store_n(&vc_nq, vc_nq + 1, __ATOMIC_RELEASE);
     }
@@ -1865,7 +2162,10 @@ static void vc_acquire(HosThread *t) {
             __atomic_store_n(rc ? &rc->poll : &worst->ctx.poll, 1, __ATOMIC_RELAXED);
             vc_st.kicks++;
         }
+        VS_HOLD_END();
+        VS_ADD(VS_ACQ_CV, 1);
         SleepConditionVariableSRW(&t->vc_cv, &vc_lock, 1, 0);
+        VS_HOLD_AGAIN();
         if (t->vc_held) break;   /* granted by a release */
         if ((c = vc_free_for(t)) >= 0) {
             vc_dequeue(t);
@@ -1873,7 +2173,10 @@ static void vc_acquire(HosThread *t) {
             break;
         }
         const int64_t waited = hos_now_ns() - t0;
-        if (starve > 0 && waited > starve) t->vc_starved = 1;
+        if (starve > 0 && waited > starve) {
+            t->vc_starved = 1;
+            if (t->vc_wmask && !t->vc_wstarved) t->vc_wstarved = 1, __atomic_add_fetch(&vc_nstarved, 1, __ATOMIC_RELEASE);
+        }
         if (waited > (worst ? esc_better : esc_eq)) {
             vc_dequeue(t);
             t->vc_starved = 0;
@@ -1926,8 +2229,11 @@ static void vc_acquire(HosThread *t) {
     vc_thread_note(t, waited);
     t->cc_vcw++, t->cc_vcw_ns += waited;
     hos_wn_add(HOS_WN_VCORE, waited);
+    VS_ADD(VS_ACQ_WAIT, 1), VS_ADD(VS_ACQ_WAIT_NS, waited);
+    VS_ADD(vs_low ? VS_ACQ_LOW : VS_ACQ_EQ, 1), VS_ADD(vs_low ? VS_ACQ_LOW_NS : VS_ACQ_EQ_NS, waited);
     vc_stats_locked(hos_now_ns());
-    ReleaseSRWLockExclusive(&vc_lock);
+    VS_LOCK_GIVE(&vc_lock);
+    VS_REPORT();
 #ifdef __linux__
     for (int k = 0; k < nwhere; k++) {
         char at[400] = "";
@@ -1952,9 +2258,9 @@ static void vc_release_locked(HosThread *t) {   /* (holding vc_lock) */
 }
 static void vc_release(HosThread *t) {
     if (!t->vc_held) return;
-    AcquireSRWLockExclusive(&vc_lock);
+    VS_LOCK_TAKE(&vc_lock);
     vc_release_locked(t);
-    ReleaseSRWLockExclusive(&vc_lock);
+    VS_LOCK_GIVE(&vc_lock);
 }
 /* (longshot 7daafa7a, #1553) HOS_VC_YIELD_FAST=0: a yield always takes vc_lock, twice when it gives the core up, as before.
    By default a thread that holds a core with nobody queued and no kick pending returns without the lock (a waiter that
@@ -1973,8 +2279,27 @@ static int vc_yield_fast(void) {
 static void vc_yield(HosThread *t, int strict) {
     if (!t->vc_held) return;
     const int fast = vc_yield_fast();
+    VS_ADD(VS_YIELD, 1);
     if (fast && !__atomic_load_n(&vc_nq, __ATOMIC_ACQUIRE) && !__atomic_load_n(&t->vc_kick, __ATOMIC_RELAXED)) return;
-    AcquireSRWLockExclusive(&vc_lock);
+    /* (CRIT3) HOS_VC_YIELD_PRIO=1: nobody queued for this core is as good as t or starved, and no kick: the locked scan below
+       would find no waiter to give the core to either, so return without the lock. Before, any queued thread anywhere sent
+       the yield through vc_lock: the background threads (NavMesh 22, Resource_* 20/21) are queued on the module workers'
+       cores most of the time, so the guest's YieldThread in f_800998a0 (and HOS_CULL_YIELD's rounds) always took it. A
+       waiter that queues after this look is in the same place as one that queues after the vc_nq look above. */
+    static int prio_fast = -1;
+    if (prio_fast < 0) {
+        // (CRIT3) HOS_VC_YIELD_PRIO=1: a guest yield returns without the scheduler lock when no waiter for its core is as good or better or starved (on by default; HOS_VC_YIELD_PRIO=0 turns it off)
+        const char *e = getenv("HOS_VC_YIELD_PRIO");
+        prio_fast = !(e && e[0] == '0');
+    }
+    if (fast && prio_fast && !__atomic_load_n(&t->vc_kick, __ATOMIC_ACQUIRE) && !__atomic_load_n(&vc_nstarved, __ATOMIC_ACQUIRE)) {
+        const int c = t->vc_held - 1, top = t->priority < 0 ? 0 : t->priority > 63 ? 63 : t->priority;
+        int n = 0;
+        for (int p = 0; p <= top && !n; p++) n = __atomic_load_n(&vc_wq_pri[c][p], __ATOMIC_ACQUIRE);
+        if (!n) return;
+    }
+    VS_ADD(VS_YIELD_LOCKED, 1);
+    VS_LOCK_TAKE(&vc_lock);
     const int c = t->vc_held - 1;
     int any = 0;
     for (int i = 0; i < vc_nq && !any; i++) {
@@ -1988,8 +2313,9 @@ static void vc_yield(HosThread *t, int strict) {
         vc_st.yields++;
         if (fast) vc_release_locked(t);
     }
-    ReleaseSRWLockExclusive(&vc_lock);
+    VS_LOCK_GIVE(&vc_lock);
     if (!any) return;
+    VS_ADD(VS_YIELD_GAVE, 1);
     if (!fast) vc_release(t);
     vc_acquire(t);
 }
@@ -2056,6 +2382,16 @@ void hos_vcore_yield(void) {
     HosThread *t = cur;
     if (hos_vcores_on() && t) vc_yield(t, 0);
 }
+/* (CRIT3, HOS_CULL_YIELD) for a poll that looks again at once (hl_cull.c's look-again branch): the caller keeps its core
+   unless a waiter allowed on it is as good or better, or starved, or a kick is pending (the guest yield's rule, vc_yield),
+   instead of giving it up to any waiter, a worse one too, and waiting for it again. 0 (nothing done) when the caller holds
+   no core: it takes the old away/back path then */
+int hos_vcore_yield_keep(void) {
+    HosThread *t = cur;
+    if (!hos_vcores_on() || !t || !t->vc_held) return 0;
+    vc_yield(t, 0);
+    return 1;
+}
 /* SleepConditionVariableSRW for guest threads: the core given up for the wait; after it the lock is let go while a
    core is taken again (waiting for a core while holding it could stall the thread that will wake the next waiter),
    so callers see a spurious wake-up and look at their condition again, as they do anyway */
@@ -2073,6 +2409,8 @@ int hos_cv_sleep(void *cv, void *lk, unsigned ms) {
 }
 #else
 int hos_vcores_on(void) { return 0; }
+int hos_vcore_yield_keep(void) { return 0; }
+void hos_vcore_recount(HosThread *t) { (void)t; }
 int hos_vcore_away(void) { return 0; }
 void hos_vcore_back(void) {}
 void hos_vcore_checkpoint(void) {}

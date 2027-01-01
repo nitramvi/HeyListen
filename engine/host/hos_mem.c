@@ -71,6 +71,18 @@ int hos_regions_above(uint64_t from, uint64_t (*out)[2], int max) {
     return n;
 }
 
+/* 1 when [addr, addr+size) lies inside one address region the OS layer handed out (the heap, main and the system region are
+   not in this list: host/hl_guest.h tests those itself) */
+int hos_mem_region(uint64_t addr, uint64_t size) {
+    int found = 0;
+    if (!size || addr + size < addr) return 0;
+    LOCK();
+    for (int i = 0; i < nregions && !found; i++)
+        found = addr >= regions[i].addr && addr + size <= regions[i].addr + regions[i].size;
+    UNLOCK();
+    return found;
+}
+
 uint64_t hos_sys_alloc(uint64_t size, uint64_t align) {
     LOCK();
     uint64_t a = (sys_next + align - 1) & ~(align - 1);
@@ -152,6 +164,7 @@ static void discard_pages(uint64_t addr, uint64_t size) {
 #if defined(_WIN32) && !defined(__EMSCRIPTEN__)
     extern int hos_large_pages;   /* (hos_main.c: large pages cannot be discarded) */
     if (hos_large_pages) return;
+    if (hos_gl_n && hos_gl_overlap(lo, hi)) return;   /* (HOS_GUEST_LARGE: a large page cannot be discarded in part; the pages stay) */
     typedef DWORD(WINAPI * DiscardFn)(PVOID, SIZE_T);
     static DiscardFn discard;
     static int looked;
@@ -525,7 +538,7 @@ HLE(_ZN2nn2os15FreeMemoryPagesEmm) {
         /* (pages the Vulkan back end imported, as part of a pool's 16 MB chunk, stay committed and are zeroed: the GPU
            still maps them, and decommitted pages under an import faulted the device. Read as zero, as freed pages) */
         extern int rx_guest_imported(uint64_t lo, uint64_t hi);
-        if (hi > lo && rx_guest_imported(lo, hi)) memset(GP(lo), 0, (size_t)(hi - lo));
+        if (hi > lo && (rx_guest_imported(lo, hi) || (hos_gl_n && hos_gl_overlap(lo, hi)))) memset(GP(lo), 0, (size_t)(hi - lo));   /* (HOS_GUEST_LARGE: zeroed, not decommitted) */
 #if defined(_WIN32)
         else if (hi > lo && hos_gp_ready() && hos_gp_touches(GP(lo), (size_t)(hi - lo))) hos_gp_decommit(GP(lo), (size_t)(hi - lo));
         else if (hi > lo) hos_gp_hold(1), VirtualFree(GP(lo), (SIZE_T)(hi - lo), MEM_DECOMMIT), hos_gp_hold(0);

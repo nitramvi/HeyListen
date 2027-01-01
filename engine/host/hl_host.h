@@ -24,9 +24,26 @@ void hl_answer(uint64_t guest, A64Fn fn, HlOn on, const char *what);
    int hl_gate_80ba6d80(Ctx *c): the function's arguments are in c as at its entry; return 1 with its results in c (x0,
    memory) when it answered, 0 to let the translated body run. It is called only while hl_gate_on_80ba6d80 is 1: set it
    when the module's switch is on and hl_supported_build() says 1. */
+#if defined(A64_STORE_LOG)
+/* A CHECK build: while a write-log replay runs on the thread (host/hl_replay.h) every gate answers 0, so that the translation of the
+   function and of its callees runs and every store is in the log: the inner units of a replayed unit run translated. */
+extern _Thread_local int hl_replay_nest;
+void hl_replay_nested_note(void);
+int hl_replay_nested_gate(uint64_t guest, Ctx *c);   /* (REPLAY2) 1: the gate's function is a boundary callee of the unit being replayed, and was recorded or answered */
+#define HL_GATE(addr, hash) \
+    __attribute__((constructor)) static void hl_gate_decl_##addr(void) { hl_gate_declared(0x##addr##ULL); } \
+    volatile int hl_gate_on_##addr; static int hl_gate_body_##addr(Ctx *c); \
+    int hl_gate_##addr(Ctx *c) { if (__builtin_expect(hl_replay_nest, 0)) { if (hl_replay_nested_gate(0x##addr##ULL, c)) return 1; hl_replay_nested_note(); return 0; } return hl_gate_body_##addr(c); } \
+    static int hl_gate_body_##addr(Ctx *c)
+#else
 #define HL_GATE(addr, hash) \
     __attribute__((constructor)) static void hl_gate_decl_##addr(void) { hl_gate_declared(0x##addr##ULL); } \
     volatile int hl_gate_on_##addr; int hl_gate_##addr(Ctx *c)
+#endif
+
+/* HL_CHECK_GATE(804f5030, "<hash>"): HL_GATE for a CHECK build only: nx2/hl_gates.py asks for it only when RX_STORE_LOG=1, so a normal
+   build's lifted code has no line for it (host/hl_storelog.c). */
+#define HL_CHECK_GATE(addr, hash) HL_GATE(addr, hash)
 
 /* HL_STEP_HOOK(80706be0, "<hash>", <vreg>, <probe>); a line nx2/hl_gates.py puts after f_80706be0's one float divide of a
    time step, making it base x hos_frame_seconds_bits when that is not 0 (host/hl_step.c). Nothing in C. */
@@ -81,6 +98,20 @@ void hl_answer(uint64_t guest, A64Fn fn, HlOn on, const char *what);
    held while the choice only flickers. One line. Nothing in C. */
 #define HL_OCB_HOOK(addr, hash)     __attribute__((constructor)) static void hl_ocb_decl_##addr(void) { hl_gate_declared(0x##addr##ULL); }     extern const int hl_ocb_hook_##addr
 
+/* HL_PROBE_HOOK(81b5a3c0, "<hash>", "<label> ..."[, <base>]): a lift hook (nx2/hl_gates.py), a measurement: hl_math_probe_hit(c,
+   base + i) after the head of each loop label listed (host/hl_math.c). A label written with a trailing ~ ("81786544~") only measures
+   (RECRUN3): the lift has no call there unless HL_PROBES=1 (its place in the list still counts, the others' ids do not move). Nothing in C. */
+#define HL_PROBE_HOOK(addr, hash, ...)     __attribute__((constructor)) static void hl_probe_decl_##addr(void) { hl_gate_declared(0x##addr##ULL); }     extern const int hl_probe_hook_##addr
+
+/* HL_PROBED_HOOK(8009bb80, "<hash>", "<label> ..."[, <base>]): the same as HL_PROBE_HOOK, for probes that only measure: nx2/hl_gates.py
+   puts it in the lift only when HL_PROBES=1 is set where the lift's gates are made (a build for a measurement), so the shipped lift
+   has no call at those labels. Nothing in C. */
+#define HL_PROBED_HOOK(addr, hash, ...)     __attribute__((constructor)) static void hl_probed_decl_##addr(void) { hl_gate_declared(0x##addr##ULL); }     extern const int hl_probed_hook_##addr
+
+/* HL_SCAN_HOOK(80364080, "<hash>"): a lift hook (nx2/hl_gates.py) in the slot scan 0x80364080: before the lock of a slot's mutex,
+   hl_scan_skip (host/hl_scan.c) may say the slot is empty and take the loop on at the place after its unlock. Nothing in C. */
+#define HL_SCAN_HOOK(addr, hash)     __attribute__((constructor)) static void hl_scan_decl_##addr(void) { hl_gate_declared(0x##addr##ULL); }     extern const int hl_scan_hook_##addr
+
 /* HL_TALK_HOOK(826df3c0, "<hash>", <event>): a lift hook (nx2/hl_gates.py) at the entry of a function: hos_oot_talk_event(<event>)
    (host/hl_talklog.c, a diagnostic: how long a talk takes to show its text box). Nothing in C. */
 #define HL_TALK_HOOK(addr, hash, event) \
@@ -92,6 +123,13 @@ void hl_answer(uint64_t guest, A64Fn fn, HlOn on, const char *what);
 #define HL_NAVITURN_HOOK(addr, hash) \
     __attribute__((constructor)) static void hl_naviturn_decl_##addr(void) { hl_gate_declared(0x##addr##ULL); } \
     extern const int hl_naviturn_hook_##addr
+
+/* HL_WRAP_HOOK(800219e0, "<hash>[,<hash>]"): a lift hook (nx2/hl_gates.py) that lets host code run before and after the WHOLE function:
+   at its head, when a module registered for the address (host/hl_wrap.h, hl_wrap_register), the function runs between
+   hl_wrap_enter and hl_wrap_leave. Unregistered: one load and a branch. Nothing in C. */
+#define HL_WRAP_HOOK(addr, hash) \
+    __attribute__((constructor)) static void hl_wrap_decl_##addr(void) { hl_gate_declared(0x##addr##ULL); } \
+    extern const int hl_wrap_hook_##addr
 
 /* HL_HEAP_HOOK(804566e0, "<hash>"): a lift hook (nx2/hl_gates.py) around f_804566e0's four allocations that are not checked
    (two CPU buffers, two GPU-memory calls): a failed one is tried again in the heap's parents (host/hl_heap_retry.c). Both

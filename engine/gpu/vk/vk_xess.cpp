@@ -12,6 +12,7 @@
 #include "vk_xess.h"
 
 #ifdef _WIN32   // (Intel ships libxess.dll for Windows only: elsewhere the stubs at the end say XeSS is not here)
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -19,10 +20,14 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "vk_paths.h"
 #include "vk_temporal.h"
 #include "vk_texture.h"
+#include "vk_internal.h"
+#include "vk_draw.h"   // (extern_guarded_compute / shader_module)
+#include "shaders/xess_auto_mask_comp_spv.h"
 
 #include "../../third_party/xess/xess_vk.h"
 
@@ -68,6 +73,7 @@ struct Library {
     decltype(&xessGetOptimalInputResolution) input_range = nullptr;
     decltype(&xessGetIntelXeFXVersion) xefx_version = nullptr;
     VkPipelineCache cache = VK_NULL_HANDLE;   // (XeSS's pipelines, kept for the next context's xessVKInit)
+    size_t cache_saved = 0;                    // ((heylisten-arc) the size of the data last read from or written to the file)
 };
 // (never destroyed: Hookshot leaves through ExitProcess with the device alive, as vk_fsr4.cpp's lib())
 Library& lib() {
@@ -153,21 +159,130 @@ struct Context {
     uint32_t width = 0, height = 0;
     xess_quality_settings_t quality = XESS_QUALITY_SETTING_ULTRA_QUALITY;
     xess_2d_t min{}, max{};
+    bool masked = false;   // ((heylisten-arc) made with the responsive mask: every execute passes one)
     ~Context() {
         if (context) lib().destroy(context);
     }
 };
 
+/// ((heylisten-arc, from Lichii-arc's LICHII_OOT_AUTO_MASK) The automatic responsive mask: the motion the chain makes covers the
+/// camera and the skinned actors, not a thrown rock, an arrow or a fast effect, and XeSS smeared their history into trails. A
+/// compute pass (shaders/xess_auto_mask.comp) marks what changed more than the motion explains; XeSS trusts this frame there.
+/// RX_VK_XESS_MASK=0: off; 1: luma; 2 (default): perceptual, as Lichii's mode 2. RX_VK_XESS_MASK_THRESHOLD (0.04 by default)
+struct MaskImage {
+    VkImage image = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    VmaAllocation memory = nullptr;
+};
+struct Mask {
+    bool tried = false, ok = false;
+    VkDescriptorSetLayout set = VK_NULL_HANDLE;
+    VkPipelineLayout layout = VK_NULL_HANDLE;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    VkSampler point = VK_NULL_HANDLE;
+    MaskImage mask, history[2];
+    uint32_t w = 0, h = 0;
+    int cur = 0;            // (the history image that holds last frame's colour)
+    bool history_ok = false;
+};
+int mask_mode() {
+    static const int v = [] {
+        const int m = env_int("RX_VK_XESS_MASK", 2);
+        return m < 0 || m > 2 ? 2 : m;
+    }();
+    return v;
+}
 struct State {
     std::shared_ptr<Context> context;
     uint32_t in_w = 0, in_h = 0;
     uint64_t evals = 0;
     int told_resets = 0;
     bool reset_next = false;   // (a new context: no history)
+    Mask m;
 };
 State& st() {
     static State& s = *new State;
     return s;
+}
+
+void mask_image_drop(MaskImage& i) {
+    if (!i.image) return;
+    MaskImage old = i;
+    temporal_later([old]() mutable {
+        if (old.view) vkDestroyImageView(dev.device, old.view, nullptr);
+        destroy_image(old.image, old.memory);
+    });
+    i = MaskImage{};
+}
+bool mask_image_make(MaskImage& i, VkFormat format, uint32_t w, uint32_t h) {
+    mask_image_drop(i);
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ci.imageType = VK_IMAGE_TYPE_2D, ci.format = format, ci.extent = {w, h, 1}, ci.mipLevels = 1, ci.arrayLayers = 1;
+    ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ci.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    if (!create_image(ci, i.image, i.memory, false)) return i.image = VK_NULL_HANDLE, false;
+    VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    vi.image = i.image, vi.viewType = VK_IMAGE_VIEW_TYPE_2D, vi.format = format;
+    vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    return vkCreateImageView(dev.device, &vi, nullptr, &i.view) == VK_SUCCESS;
+}
+/// The pass's pipeline, once: false (and the mask off for the session) when it cannot be made here
+bool mask_pipeline(Mask& m) {
+    if (m.tried) return m.ok;
+    m.tried = true;
+    if (!dev.push_descriptor || !vkCmdPushDescriptorSetKHR) {
+        logf("vk: XeSS: no automatic mask (the device lacks push descriptors)");
+        return false;
+    }
+    const VkDescriptorSetLayoutBinding b[6] = {
+        {0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+        {1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+        {2, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+        {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+        {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+        {5, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr}};
+    VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    li.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    li.bindingCount = 6, li.pBindings = b;
+    if (vkCreateDescriptorSetLayout(dev.device, &li, nullptr, &m.set) != VK_SUCCESS) return false;
+    const VkPushConstantRange pr{VK_SHADER_STAGE_COMPUTE_BIT, 0, 16};
+    VkPipelineLayoutCreateInfo pi{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    pi.setLayoutCount = 1, pi.pSetLayouts = &m.set, pi.pushConstantRangeCount = 1, pi.pPushConstantRanges = &pr;
+    if (vkCreatePipelineLayout(dev.device, &pi, nullptr, &m.layout) != VK_SUCCESS) return false;
+    VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    mi.codeSize = sizeof XESS_AUTO_MASK_COMP_SPV, mi.pCode = XESS_AUTO_MASK_COMP_SPV;
+    VkShaderModule mod = VK_NULL_HANDLE;
+    if (extern_guarded_shader_module(&mi, &mod) != VK_SUCCESS) return false;
+    VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+    ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, mod, "main", nullptr};
+    ci.layout = m.layout;
+    const VkResult r = extern_guarded_compute(VK_NULL_HANDLE, &ci, &m.pipeline);
+    vkDestroyShaderModule(dev.device, mod, nullptr);
+    if (r != VK_SUCCESS) {
+        logf("vk: XeSS: the automatic mask's pipeline was not made (%d): no mask", (int)r);
+        return false;
+    }
+    VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    si.magFilter = si.minFilter = VK_FILTER_NEAREST, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    if (vkCreateSampler(dev.device, &si, nullptr, &m.point) != VK_SUCCESS) return false;
+    logf("vk: XeSS: automatic responsive mask on (%s, RX_VK_XESS_MASK=0: off)", mask_mode() == 2 ? "perceptual" : "luma");
+    return m.ok = true;
+}
+/// The mask's images for inputs of w x h (made again when that changes; the history starts empty then)
+bool mask_images(Mask& m, uint32_t w, uint32_t h) {
+    if (m.mask.image && m.w == w && m.h == h) return true;
+    m.w = w, m.h = h, m.history_ok = false, m.cur = 0;
+    bool ok = mask_image_make(m.mask, VK_FORMAT_R16_SFLOAT, w, h);
+    ok = ok && mask_image_make(m.history[0], VK_FORMAT_R16G16B16A16_SFLOAT, w, h);
+    ok = ok && mask_image_make(m.history[1], VK_FORMAT_R16G16B16A16_SFLOAT, w, h);
+    if (!ok) {
+        logf("vk: XeSS: the automatic mask's images (%ux%u) were not made: no mask", w, h);
+        mask_image_drop(m.mask), mask_image_drop(m.history[0]), mask_image_drop(m.history[1]);
+        m.ok = false;
+    }
+    return ok;
 }
 
 const char* quality_name(xess_quality_settings_t q) {
@@ -185,6 +300,59 @@ const char* quality_name(xess_quality_settings_t q) {
 
 bool holds(const xess_2d_t& min, const xess_2d_t& max, uint32_t w, uint32_t h) {
     return w >= min.x && w <= max.x && h >= min.y && h <= max.y;
+}
+
+bool xess_disk_cache_on() {
+    static const bool on = !getenv("RX_VK_XESS_DISK_CACHE") || atoi(getenv("RX_VK_XESS_DISK_CACHE")) != 0;
+    return on;
+}
+std::string xess_cache_path() {
+    char exe[MAX_PATH];
+    const DWORD n = game_module_path(exe, MAX_PATH);
+    std::string dir(exe, n);
+    return dir.substr(0, dir.find_last_of("\\/") + 1) + "xess_vk_pipelines.bin";
+}
+std::vector<uint8_t> xess_cache_read() {
+    std::vector<uint8_t> data;
+    if (FILE* f = fopen(xess_cache_path().c_str(), "rb")) {
+        _fseeki64(f, 0, SEEK_END);
+        const int64_t sz = _ftelli64(f);
+        _fseeki64(f, 0, SEEK_SET);
+        if (sz > 32 && sz < (int64_t)1 << 30) {
+            data.resize((size_t)sz);
+            if (fread(data.data(), 1, data.size(), f) != data.size()) data.clear();
+        }
+        fclose(f);
+    }
+    if (data.size() >= 32) {   // (the header: this device and driver only)
+        uint32_t head_size, version, vendor, device;
+        std::memcpy(&head_size, data.data(), 4), std::memcpy(&version, data.data() + 4, 4);
+        std::memcpy(&vendor, data.data() + 8, 4), std::memcpy(&device, data.data() + 12, 4);
+        if (head_size < 32 || head_size > data.size() || version != VK_PIPELINE_CACHE_HEADER_VERSION_ONE ||
+            vendor != dev.props.vendorID || device != dev.props.deviceID ||
+            std::memcmp(data.data() + 16, dev.props.pipelineCacheUUID, VK_UUID_SIZE))
+            data.clear();
+    } else {
+        data.clear();
+    }
+    return data;
+}
+void xess_cache_write(Library& l) {
+    size_t n = 0;
+    if (vkGetPipelineCacheData(dev.device, l.cache, &n, nullptr) != VK_SUCCESS || !n || n == l.cache_saved) return;
+    std::vector<uint8_t> data(n);
+    if (vkGetPipelineCacheData(dev.device, l.cache, &n, data.data()) != VK_SUCCESS) return;
+    const std::string path = xess_cache_path(), tmp = path + ".tmp";
+    if (FILE* f = fopen(tmp.c_str(), "wb")) {
+        const bool ok = fwrite(data.data(), 1, n, f) == n;
+        fclose(f);
+        if (ok && MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+            l.cache_saved = n;
+            logf("vk: XeSS: its pipeline cache written (%zu KB)", n >> 10);
+            return;
+        }
+    }
+    remove(tmp.c_str());
 }
 
 /// A context for outputs of ow x oh whose input range holds rw x rh (XeSS's own scale factors), or nullptr
@@ -222,13 +390,26 @@ std::shared_ptr<Context> make_context(uint32_t rw, uint32_t rh, uint32_t ow, uin
         logf("vk: XeSS: no quality takes %ux%u into %ux%u; %s (input %ux%u..%ux%u)", rw, rh, ow, oh, quality_name(c->quality),
              c->min.x, c->min.y, c->max.x, c->max.y);
     if (!l.cache) {
+        // ((heylisten-arc) XeSS's pipelines kept on disk, xess_vk_pipelines.bin beside the game: made from nothing at every start,
+        // xessVKInit took 3.4 s of the first frame of play on the Arc 140V. Data of another device or driver is left out.
+        // RX_VK_XESS_DISK_CACHE=0: not read or written)
+        std::vector<uint8_t> data;
+        if (xess_disk_cache_on()) data = xess_cache_read();
         VkPipelineCacheCreateInfo pc{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
-        if (vkCreatePipelineCache(dev.device, &pc, nullptr, &l.cache) != VK_SUCCESS) l.cache = VK_NULL_HANDLE;
+        pc.initialDataSize = data.size(), pc.pInitialData = data.empty() ? nullptr : data.data();
+        if (vkCreatePipelineCache(dev.device, &pc, nullptr, &l.cache) != VK_SUCCESS) {
+            pc.initialDataSize = 0, pc.pInitialData = nullptr;
+            if (vkCreatePipelineCache(dev.device, &pc, nullptr, &l.cache) != VK_SUCCESS) l.cache = VK_NULL_HANDLE;
+        }
+        if (!data.empty()) logf("vk: XeSS: its pipeline cache read (%zu KB)", data.size() >> 10);
+        l.cache_saved = data.size();
     }
     xess_vk_init_params_t p{};
     p.outputResolution = out;
     p.qualitySetting = c->quality;
     p.initFlags = XESS_INIT_FLAG_LDR_INPUT_COLOR;   // (tonemapped colour, standard depth, render-size motion in pixels)
+    c->masked = mask_mode() != 0 && mask_pipeline(st().m);
+    if (c->masked) p.initFlags |= XESS_INIT_FLAG_RESPONSIVE_PIXEL_MASK;   // (then a mask at every execute: evaluate)
     p.creationNodeMask = 1, p.visibleNodeMask = 1;
     p.pipelineCache = l.cache;
     const xess_result_t r = l.init(c->context, &p);
@@ -236,6 +417,7 @@ std::shared_ptr<Context> make_context(uint32_t rw, uint32_t rh, uint32_t ow, uin
         logf("vk: XeSS: xessVKInit %ux%u (%s) failed (%d)", ow, oh, quality_name(c->quality), (int)r);
         return nullptr;
     }
+    if (l.cache && xess_disk_cache_on()) xess_cache_write(l);
     float js[2], vs[2];
     env_pair("RX_VK_XESS_JITTER_SCALE", js);
     env_pair("RX_VK_XESS_VELOCITY_SCALE", vs);
@@ -324,6 +506,58 @@ bool evaluate(VkCommandBuffer cmd, const TemporalFrame& f) {
     barriers(cmd, in, 4);
 
     xess_vk_execute_params_t p{};
+    if (s.context->masked) {   // ((heylisten-arc) the automatic responsive mask, before XeSS reads it)
+        Mask& m = s.m;
+        const bool fresh = !m.mask.image || m.w != f.color.width || m.h != f.color.height;
+        if (!mask_images(m, f.color.width, f.color.height)) {
+            const VkImageMemoryBarrier2 back[4] = {barrier(f.color.image, VK_ACCESS_2_SHADER_READ_BIT, any, R, G),
+                                                   barrier(f.depth.image, VK_ACCESS_2_SHADER_READ_BIT, any, R, G),
+                                                   barrier(f.motion.image, VK_ACCESS_2_SHADER_READ_BIT, any, R, G),
+                                                   barrier(f.output.image, any, any, G, G)};
+            barriers(cmd, back, 4);
+            release();   // (made again without the mask at the next prepare: mask_pipeline's ok is off now)
+            return false;
+        }
+        constexpr VkImageLayout U = VK_IMAGE_LAYOUT_UNDEFINED;
+        const MaskImage& prev = m.history[m.cur];
+        const MaskImage& next = m.history[m.cur ^ 1];
+        const VkImageMemoryBarrier2 pre[3] = {barrier(m.mask.image, any, VK_ACCESS_2_SHADER_WRITE_BIT, fresh ? U : G, G),
+                                              barrier(prev.image, any, VK_ACCESS_2_SHADER_READ_BIT, fresh ? U : G, G),
+                                              barrier(next.image, any, VK_ACCESS_2_SHADER_WRITE_BIT, fresh ? U : G, G)};
+        barriers(cmd, pre, 3);
+        const VkDescriptorImageInfo ii[6] = {{VK_NULL_HANDLE, f.color.view, R},   {VK_NULL_HANDLE, prev.view, G},
+                                             {VK_NULL_HANDLE, f.motion.view, R},  {VK_NULL_HANDLE, m.mask.view, G},
+                                             {VK_NULL_HANDLE, next.view, G},      {m.point, VK_NULL_HANDLE, U}};
+        const VkDescriptorType types[6] = {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+                                           VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                                           VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLER};
+        VkWriteDescriptorSet w[6];
+        for (uint32_t i = 0; i < 6; i++) {
+            w[i] = VkWriteDescriptorSet{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w[i].dstBinding = i, w[i].descriptorCount = 1, w[i].descriptorType = types[i], w[i].pImageInfo = &ii[i];
+        }
+        static const uint32_t threshold = [] {
+            const char* e = getenv("RX_VK_XESS_MASK_THRESHOLD");
+            const float t = e && *e ? (float)atof(e) : 0.04f;
+            return (uint32_t)std::clamp(t * 1000.0f, 1.0f, 1000.0f);
+        }();
+        const uint32_t pc[4] = {f.render_w, f.render_h,
+                                (m.history_ok && !f.reset && !s.reset_next ? 1u : 0u) | (mask_mode() == 2 ? 4u : 0u) | threshold << 8, 0};
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m.pipeline);
+        vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m.layout, 0, 6, w);
+        vkCmdPushConstants(cmd, m.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 16, pc);
+        vkCmdDispatch(cmd, (f.render_w + 7) / 8, (f.render_h + 7) / 8, 1);
+        note_work();
+        const VkImageMemoryBarrier2 post[2] = {barrier(m.mask.image, VK_ACCESS_2_SHADER_WRITE_BIT, VK_ACCESS_2_SHADER_READ_BIT, G, G),
+                                               barrier(next.image, VK_ACCESS_2_SHADER_WRITE_BIT, VK_ACCESS_2_SHADER_READ_BIT, G, G)};
+        barriers(cmd, post, 2);
+        m.cur ^= 1, m.history_ok = true;
+        xess_vk_image_view_info mv{};
+        mv.imageView = m.mask.view, mv.image = m.mask.image;
+        mv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        mv.format = VK_FORMAT_R16_SFLOAT, mv.width = m.w, mv.height = m.h;
+        p.responsivePixelMaskTexture = mv;
+    }
     p.colorTexture = view(f.color, f.color.width, f.color.height);
     p.velocityTexture = view(f.motion, f.motion.width, f.motion.height);
     p.depthTexture = view(f.depth, f.depth.width, f.depth.height);

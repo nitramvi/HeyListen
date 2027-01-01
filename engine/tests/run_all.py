@@ -35,6 +35,8 @@ ARGS = {
     "tests/test_dummy_views.py": ["--cxx", "{cxx}", "--headers", "{vulkan_headers}"],
     "tests/test_sparse_bind_failure.py": ["--cxx", "{cxx}", "--headers", "{vulkan_headers}"],
     "tests/test_dead_targets_sweep.py": ["--cxx", "{cxx}"],
+    "tests/test_modmenu_core.py": ["--cxx", "{cxx}"],
+    "tests/test_modmenu_helper.py": ["--cxx", "{cxx}"],
     "tests/test_cold_gate.py": ["--cxx", "{cxx}"],
     "tests/test_target_retention.py": ["--cxx", "{cxx}"],
     "tests/test_precompile_save.py": ["--cxx", "{cxx}"],
@@ -82,6 +84,7 @@ ARGS = {
     "tests/test_display_startup_failure.py": ["--cxx", "{cxx}"],
     "tests/test_wayland_libdecor_hint.py": ["--cxx", "{cxx}"],
     "tests/test_frame_wait_bounds.py": ["--cxx", "{cxx}"],
+    "tests/test_draw_capture.py": ["--cxx", "{cxx}"],
     "tests/test_fallback_buffer_cleanup.py": ["--cxx", "{cxx}"],
     "tests/test_capture_resources.py": ["--cxx", "{cxx}", "--headers", "{vulkan_headers}"],
     "tests/test_capture_readback_visibility.py": ["--cxx", "{cxx}", "--headers", "{vulkan_headers}"],
@@ -119,6 +122,7 @@ ARGS = {
     "tests/test_capture_past_end.py": ["--cxx", "{cxx}"],
     "tests/test_target_pool_cap.py": ["--cxx", "{cxx}"],
     "tests/test_present_mode.py": ["--cxx", "{cxx}"],
+    "tests/test_display_mode.py": ["--cxx", "{cxx}"],
     "tests/test_shadow_fast.py": ["--cxx", "{cxx}"],
     "tests/test_wb_shadow_sync.py": ["--cxx", "{cxx}"],
     "tests/test_collect_fast.py": ["--cc", "{cxx}"],
@@ -174,6 +178,7 @@ ARGS = {
     "tests/test_input_options.py": ["--cc", "gcc", "--cxx", "g++"],
     "tests/test_movie_frame_count.py": ["--cc", "gcc"],
     "tests/test_high_fps_fixes.py": ["--cc", "gcc"],
+    "tests/test_cloth_gate.py": ["--cc", "gcc"],
     "tests/test_frame_whole.py": ["--cc", "gcc"],
     "tests/test_web_floor_steps.py": ["--cc", "gcc"],
     "tests/test_scarecrow_timing.py": ["--cc", "gcc"],
@@ -188,6 +193,9 @@ ARGS = {
     "tests/test_log_qpc.py": ["--cxx", "g++"],
     "tests/test_cold_heaps_listed.py": ["--cxx", "g++"],
     "tests/test_pcache_play_save.py": ["--cxx", "g++"],
+    "tests/test_pcache_bound.py": ["--cxx", "{cxx}"],
+    "tests/test_logcut.py": ["--cc", "gcc"],
+    "tests/test_log_every.py": ["--cxx", "{cxx}"],
     "tests/test_fsr3_shaders.py": ["--glslang", "{glslang}", "--spirv-val", "{spirv_val}"],
     "tests/test_fg_scale_sharpen.py": ["--cxx", "g++"],
     "tests/test_astc_bc_encode.py": ["--cxx", "{cxx}"],
@@ -279,9 +287,12 @@ ARGS = {
     "nx2/test_coop_spirv.py": ["--headers", "{spirv_headers}", "--spirv-val", "{spirv_val}"],
     "nx2/test_spirv_struct_identity.py": ["--headers", "{spirv_headers}", "--spirv-val", "{spirv_val}"],
     "tests/test_astc_bc_policy.py": ["--cxx", "g++"],
+    "tests/test_astc_opaque.py": ["--cxx", "{cxx}"],
+    "tests/test_astc_kinds_file.py": ["--cxx", "{cxx}"],
     "tests/test_pseudo_fold_semantics.py": ["--cxx", "{cxx}"],
     "tests/test_dce_convergent_ops.py": ["--cxx", "{cxx}"],
     "tests/test_tex_low.py": ["--cxx", "{cxx}"],
+    "tests/test_grass_distance.py": ["--cxx", "{cxx}"],
     "tests/test_drawn_page_map.py": ["--cxx", "{cxx}"],
     "tests/test_evict_reason.py": ["--cxx", "{cxx}"],
     "tests/test_tl_time_domain.py": ["--cxx", "{cxx}", "--headers", "{vulkan_headers}"],
@@ -343,6 +354,9 @@ for _name in ("nx2/test_texture_phi_dominance.py", "nx2/test_unsigned_image_type
     SKIP[_name] = ({"windows"}, "needs spirv-val: checked on Linux")
 # (glslang: likewise a Linux runner package. The headers it checks are SPIR-V, the same on every platform)
 SKIP["tests/test_fsr3_shaders.py"] = ({"windows"}, "needs glslang: checked on Linux")
+# (owner, 2 Dec 2026: the co-op net test starts a freshly built program that opens sockets, and Windows' firewall then asks the
+# player of that PC about it at every run of the suite, loopback or not)
+SKIP["tests/test_coop_net.py"] = ({"windows"}, "opens sockets (Windows' firewall asks about each freshly built program): checked on Linux")
 
 
 def which(*names):
@@ -433,6 +447,10 @@ def cpp_checks(tools, timeout):
     out.append((regmap, build_and_run(regmap, ["-O1", "-Wno-everything", "-I" + eden, "-I" + compat], [])))
     ldsm = "gpu/vk/tests/ldsm_address_test.cpp"   # (LDSM's row addresses kept apart from its shuffles' registers)
     out.append((ldsm, build_and_run(ldsm, ["-O1", "-Wno-everything", "-I" + eden, "-I" + compat], [])))
+    gp32 = "gpu/vk/tests/guest_page_fast32_test.cpp"   # (RX_VK_GP_FAST32: the 32-bit page lookup against the 64-bit form)
+    out.append((gp32, build_and_run(gp32, ["-O1", "-Wall", "-Wextra", "-Werror"], [])))
+    cw = "gpu/vk/tests/wb_cpu_words_set_test.cpp"   # (RX_VK_WB_CPU_WORDS_FAST: the page bitset against a std::set)
+    out.append((cw, build_and_run(cw, ["-O1", "-Wall", "-Wextra", "-Werror"], [])))
     return out, ([] if cxx else ["a C++ compiler"])
 
 

@@ -19,6 +19,7 @@ Model:
     Xd unchanged, PACGA writes 0. Nothing in the game's own code can tell, since no pointer is ever signed.
   - MTE: tags are always 0. STG/ST2G only do their base-register writeback.
 """
+import os
 import a64emit
 import a64_lift
 
@@ -219,8 +220,33 @@ def ldar_stlr(w):
             % (rn, T, T, xr(rt), 1 << size))
 
 
+def dmb_tso():
+    """A64_DMB_TSO (lift time, on unless 0): DMB with a load or a store option is a compiler barrier only"""
+    # A64_DMB_TSO (lift time, so in the lift key; on unless 0): DMB with a load or store option (ISHLD, ISHST, LD, ST) is a compiler barrier, not a locked fence; 0 keeps recomp_barrier for every DMB
+    v = os.environ.get("A64_DMB_TSO", "1").strip().lower()
+    if v in ("1", "on", "true", "yes", ""):
+        return True
+    if v in ("0", "off", "false", "no"):
+        return False
+    raise SystemExit("A64_DMB_TSO=%s: 1 or 0" % os.environ.get("A64_DMB_TSO"))
+
+
+# DMB options (CRm) that order only loads against later accesses (OSHLD NSHLD ISHLD LD) or stores against later stores (OSHST NSHST ISHST ST)
+DMB_LD_ST = (0x1, 0x5, 0x9, 0xD, 0x2, 0x6, 0xA, 0xE)
+
+
+def dmb_ld_st(w):
+    """DMB LD / DMB ST (any shareability) as a compiler barrier. x86-64 (TSO) never reorders a load with a later load or store, nor
+    a store with a later store, so the guest's ordering holds in hardware; the C compiler must still not move guest accesses across
+    it (a signal fence: all memory, no instruction). The kit's DMB, DSB and the other options keep recomp_barrier (a locked
+    operation: the store-to-load ordering that DMB ISH / SY give and TSO does not)."""
+    return "__atomic_signal_fence(__ATOMIC_SEQ_CST);"
+
+
 def emit(w):
     """C for one of the forms above, or None (then suyu translates it)"""
+    if (w & 0xFFFFF0FF) == 0xD50330BF and ((w >> 8) & 0xF) in DMB_LD_ST and dmb_tso():   # DMB ISHLD / ISHST / LD / ST ...
+        return dmb_ld_st(w)
     if (w & 0x3FBF7C00) == 0x089F7C00:                # LDAR, STLR, LDLAR, STLLR (o0 = bit 15)
         return ldar_stlr(w)
     if (w & 0xBF20FC00) == 0x0E209000 or (w & 0xBF00F400) == 0x0F003000:

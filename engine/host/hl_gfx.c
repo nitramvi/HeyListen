@@ -367,6 +367,11 @@ static void gate_time_report(void) {
 }
 
 static void hl_report(void) {
+    /* (b2-host) The report is due every 10 s, and every gate crossing asked the clock (hos_now_ns, a QueryPerformanceCounter and a
+       division: 40 ns, in 2 % of the preparation's samples; log_on is set whenever the key loop is on). Each thread asks it every
+       256th crossing; at the crossing rates of the gates this is a few ms late at most, and a log line has no other reader */
+    static _Thread_local unsigned crossings;
+    if (++crossings & 255u) return;
     static volatile LONG64 last;
     const int64_t now = hos_now_ns();
     const int64_t was = last;

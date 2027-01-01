@@ -15,6 +15,7 @@
 #include "hos_paths.h"
 #include "ws_floor.h"        /* (the game's memory kept in RAM: HOS_WS_FLOOR_MB) */
 #include "hos_run_logs.h"
+#include "hl_guest.h"           /* (the call bridge: fp_guest_call is its first user) */
 #include "../gpu/vk/vk_api.h"
 #include "../gpu/vk/oot_cheat_items.h"
 #include "../gpu/vk/vk_opt_ids.h"   /* (HL_OPT_FIRST_PERSON) */
@@ -184,6 +185,11 @@ static int reserve_guest(void) {
        runtime hands memory out (hos_commit) or on first touch */
     void hos_commit_init(void);
     hos_commit_init();
+#if defined(A64_WRITE_TRACK)
+    /* (HOS_GUEST_LARGE=1, hos_guestlarge.c: parts of the window in large pages when the account holds the right; 0 and one
+       line when not, and the window is reserved as below, as without the option) */
+    if (hos_gl_wanted() && hos_gl_reserve(GUEST_SPACE)) return 1;
+#endif
     int hos_reserve_guest_pages(int write_watch);   /* (mkw_glue.c: HOS_GUEST_PAGES=1, the heap and regions over a placeholder) */
     if (hos_reserve_guest_pages(watch != 0)) return 1;
     return VirtualAlloc((void *)A64_HOST_BASE, GUEST_SPACE, MEM_RESERVE | watch, PAGE_NOACCESS) == (void *)A64_HOST_BASE;
@@ -205,6 +211,7 @@ static int reserve_guest(void) {
         int usable = 0;
         {
             const int u = open("/dev/udmabuf", O_RDWR | O_CLOEXEC);
+            const int oe = errno;   /* (issue 166) why it failed, for the line below */
             if (u >= 0) {
                 close(u);
                 /* (issue 1135) usable whatever size_limit_mb says: the renderer reads the limit itself and takes udmabuf's
@@ -217,9 +224,17 @@ static int reserve_guest(void) {
                     hos_log("mem: udmabuf's size_limit_mb cannot be read (in a container?): its default, 64 MB, assumed");
                 usable = 1;
             }
-            if (!usable && !e)
-                hos_log("mem: guest memory stays host-pointer imports for the GPU (slow submissions on AMD): "
-                        "/dev/udmabuf cannot be opened");
+            if (!usable && !e) {
+                /* (issue 166) the reason and its fix on the line itself: on a stock distro the device is root:kvm 0660 and
+                   no player is in the kvm group, and "cannot be opened" alone gives them nothing to act on. The renderer
+                   names the same causes (gpu/vk/vk_memory.cpp import_dma_buf); this is the host's own summary line */
+                const char *why = oe == ENOENT
+                        ? "/dev/udmabuf is missing: the udmabuf kernel module is not loaded (sudo modprobe udmabuf)"
+                        : (oe == EACCES || oe == EPERM)
+                          ? "/dev/udmabuf is not open to this user (sudo usermod -aG kvm $USER, then log out and back in)"
+                          : "/dev/udmabuf cannot be opened";
+                hos_log("mem: guest memory stays host-pointer imports for the GPU (slow submissions on AMD): %s", why);
+            }
         }
         /* RX_VK_NO_DMABUF (set: the renderer makes no dma-bufs, gpu/vk/vk_memory.cpp import_dma_buf): anonymous memory, so
            its pools can be the host-pointer imports that switch asks for. Over the memfd they were no imports at all, every
@@ -237,6 +252,16 @@ static int reserve_guest(void) {
                 if (p == (void *)A64_HOST_BASE) {
                     hos_guest_memfd = fd;
                     hos_log("mem: the guest window is a memfd's (%d), shared with the GPU as dma-bufs", fd);
+                    /* (issue 136) HOS_GUEST_HUGE=1 (Linux, off by default): ask for huge pages on the memfd guest window
+                       (MADV_HUGEPAGE), so a shmem_enabled of "advise" or "inherit" under /sys/kernel/mm/transparent_hugepage
+                       gives it 64 KB or 2 MB folios: about 4 to 5 times fewer page faults a session on RADV (RX 9070 XT), with no
+                       longer submissions (the re-pinning of issue 312 did not show). The window's MADV_NOHUGEPAGE (issue 312, HOS_THP) is
+                       never reached on this path */
+                    if (getenv("HOS_GUEST_HUGE") && atoi(getenv("HOS_GUEST_HUGE")) != 0) {
+                        const int r = madvise(p, GUEST_SPACE, 14 /* MADV_HUGEPAGE */);
+                        hos_log("mem: HOS_GUEST_HUGE: MADV_HUGEPAGE on the guest window: %s (errno %d)", r == 0 ? "ok" : "refused",
+                                r == 0 ? 0 : errno);
+                    }
                     return 1;
                 }
                 if (p != MAP_FAILED) munmap(p, GUEST_SPACE);
@@ -801,6 +826,29 @@ static void driver_env_choose(void) {
     }
     fprintf(stderr, "%s\n", driver_env_said);
 }
+/* (Linux, an AMD card) RADV_PERFTEST=nosam before anything loads Vulkan. With resizable BAR RADV puts its command streams and
+   upload buffers in VRAM ("SAM"), and the replay thread writes every frame's commands there across PCIe. On an RX 9070 XT with
+   resizable BAR on, suite cl42: the replay thread 5.65 -> 5.37 ms a frame in Kokiri Forest (127.9 -> 131.2 fps) and 7.34 ->
+   6.90 ms in Zora's Domain (116.0 -> 119.3 fps), 4 rounds of 4 each. Set only when RADV_PERFTEST is unset: a value the
+   user gave is kept as it is. RX_VK_RADV_SAM=1 leaves RADV's own choice. Decided in main() beside driver_env_choose (the
+   setenv is safe only while this is the one thread); the note goes to stderr now and to the game's log once it is open */
+static char radv_sam_said[256];
+static void radv_sam_choose(void) {
+    if (!hos_drm_has_amdgpu("/sys/class/drm")) return;
+    const char *keep = getenv("RX_VK_RADV_SAM");
+    const char *user = getenv("RADV_PERFTEST");
+    if (keep && !strcmp(keep, "1"))
+        snprintf(radv_sam_said, sizeof radv_sam_said,
+                 "env: RADV's command streams left where RADV puts them (RX_VK_RADV_SAM=1)");
+    else if (user && *user)
+        snprintf(radv_sam_said, sizeof radv_sam_said, "env: RADV_PERFTEST=%.120s left as the user set it", user);
+    else {
+        setenv("RADV_PERFTEST", "nosam", 1);
+        snprintf(radv_sam_said, sizeof radv_sam_said,
+                 "env: RADV_PERFTEST=nosam: RADV's command streams in system memory, not VRAM (RX_VK_RADV_SAM=1: RADV's choice)");
+    }
+    fprintf(stderr, "%s\n", radv_sam_said);
+}
 #endif
 
 int hos_oot_protect_hearts;
@@ -909,7 +957,12 @@ static void oot_inventory_refresh(Ctx *c, int64_t now) {
         if (oot_gamedata_string(c, 0x1d6189dau, map, sizeof map) && map[0]) {   /* Sequence_CurrentBanc */
             snprintf(line, sizeof line, "%s (%s)", map,
                      oot_gamedata_bool(c, 0xcea220d3u, &child) ? (child ? "child" : "adult") : "age not known");
+            /* (a report's log of a long run keeps its last 2 MB, six minutes of it: the map said again each minute, so that
+               the newest lines alone name where the player was; the same line as when it changed) */
+            static int64_t map_repeat_next;
+            if (!strcmp(line, logged) && now >= map_repeat_next) hos_log("map: %s", line), map_repeat_next = now + 60000000000LL;
             if (strcmp(line, logged)) {
+                map_repeat_next = now + 60000000000LL;
                 hos_log("map: %s", line), snprintf(logged, sizeof logged, "%s", line);
                 __atomic_store_n(&map_changed_ns, hos_now_ns(), __ATOMIC_RELAXED);   /* (the crash report: hos_crash_times) */
                 AcquireSRWLockExclusive(&map_lock);
@@ -1386,16 +1439,8 @@ static int fp_rd(uint64_t a, uint64_t n) {
 
 /* a guest call with the stack at sp and up to three arguments: x0 after it, in *ret; 0 when the function is not known */
 static int fp_guest_call(Ctx *c, uint64_t fn, uint64_t sp, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t *ret) {
-    if (!fp_in_main(fn)) return 0;
-    A64Fn f = a64_lookup(fn);
-    if (!f) return 0;
-    const Ctx saved = *c;
-    c->x[31] = sp;
-    c->x[0] = a0, c->x[1] = a1, c->x[2] = a2;
-    f(c);
-    if (ret) *ret = c->x[0];
-    *c = saved;
-    return 1;
+    const uint64_t args[3] = {a0, a1, a2};
+    return hl_game_call(c, fn, sp, args, 3, ret);   /* (the call bridge, host/hl_guest.h) */
 }
 
 /* Shows or hides the named materials on each of an actor's models; how many were set (visible < 0: only looked up, how many
@@ -2086,11 +2131,19 @@ static int romfs_file_ok(const char *romfs, const char *rel_with_ext) {
     snprintf(p, sizeof p, "%s" SEP_S "%s", romfs, rel_with_ext);
     const DWORD at = GetFileAttributesA(p);
     if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_DIRECTORY)) return 0;
-    FILE *f = fopen(p, "rb");   /* (not empty, and readable) */
+    FILE *f = fopen(p, "rb");   /* (not empty, readable, and the kind of file it is named: CRASH2, #55) */
     if (!f) return 0;
-    const int one = fgetc(f) != EOF;
+    unsigned char b[4] = {0};
+    const size_t n = fread(b, 1, sizeof b, f);
     fclose(f);
-    return one;
+    /* (the game's "Title and intro" crashes since v0.4.1: a heap-size file of the right name that is not a game file, 300
+       random bytes in a run here, crashes the boot at the same place as no file. A ".zs" file is a zstd frame (its magic
+       28 B5 2F FD, or a skippable frame's 2A 4D 18 5x), the plain one a byml (BY or YB)) */
+    const size_t len = strlen(rel_with_ext);
+    if (len >= 3 && !strcmp(rel_with_ext + len - 3, ".zs"))
+        return n == 4 && ((b[0] == 0x28 && b[1] == 0xB5 && b[2] == 0x2F && b[3] == 0xFD) ||
+                          ((b[0] & 0xF0) == 0x50 && b[1] == 0x2A && b[2] == 0x4D && b[3] == 0x18));
+    return n >= 2 && ((b[0] == 'B' && b[1] == 'Y') || (b[0] == 'Y' && b[1] == 'B'));
 }
 /* 1: the boot file is in the folder (the compressed one the game asks for, or the plain one it falls back to) */
 static int romfs_boot_file_present(const char *romfs) {
@@ -2099,12 +2152,12 @@ static int romfs_boot_file_present(const char *romfs) {
 static int romfs_notice(const char *romfs, int quiet) {   /* 1: the game can start */
     const char *off = getenv("HOS_ROMFS_CHECK");
     if (!romfs || (off && atoi(off) == 0) || romfs_boot_file_present(romfs)) return 1;
-    hos_log("boot: the game's files are incomplete: %s lacks the game's heap sizes (" HOS_ROMFS_SHOWN ".zs): "
+    hos_log("boot: the game's files are incomplete or damaged: %s lacks the game's heap sizes, or holds a file that is not them (" HOS_ROMFS_SHOWN ".zs): "
             "the game would crash right after its window opens (HOS_ROMFS_CHECK=0: start anyway)", romfs);
     if (quiet || getenv("HOS_HEADLESS")) return 0;
     char text[MAX_PATH + 700];
     snprintf(text, sizeof text,
-             "The game's files in this folder are incomplete:\n\n%s\n\nThe file " HOS_ROMFS_SHOWN ".zs is missing or empty, "
+             "The game's files in this folder are incomplete:\n\n%s\n\nThe file " HOS_ROMFS_SHOWN ".zs is missing, empty or damaged, "
              "and without it the game stops with a crash when its window opens.\n\nPrepare the game's files again with "
              "HeyListen Builder (the full game, with its update), then start the game.", romfs);
 #ifndef _WIN32
@@ -2231,6 +2284,7 @@ static int game_main(int argc, char **argv) {
     if (submit_thread_note[0])   /* (decided in main, before any thread: submit_thread_at_start) */
         hos_log("env: Mesa's submit thread %s", submit_thread_note);
     if (driver_env_said[0]) hos_log("%s", driver_env_said);   /* (decided in main: driver_env_choose) */
+    if (radv_sam_said[0]) hos_log("%s", radv_sam_said);   /* (decided in main: radv_sam_choose) */
 #endif
     hos_env_notes_log();
     /* (heylisten) the window after a crash: a helper that waits for this run to end (host/hos_crash_dialog.c), started before
@@ -2268,6 +2322,10 @@ static int game_main(int argc, char **argv) {
             return 3;
         }
         else if (!image) image = argv[i];
+    }
+    {   /* (RecompLauncher) its data folder ({data}, RECOMPLAUNCHER_DATA) holds what user/ holds, saves in its save/, on every system; --user still wins */
+        const char *data = getenv("RECOMPLAUNCHER_DATA");
+        if (!hos_user_dir && data && *data) hos_user_dir = data;
     }
 #ifdef _WIN32
     {   /* (hookshot) the Discord status (discord_rpc.c), a game run only (a --prepare-shaders run returned above). Linux starts
@@ -2494,6 +2552,7 @@ int main(int argc, char **argv) {
        exception, as for load_hookshot_env's own setenv) */
     submit_thread_at_start();
     driver_env_choose();
+    radv_sam_choose();
 #endif
     game_argc = argc, game_argv = argv;
     int prepare_shaders = 0;

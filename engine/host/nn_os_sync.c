@@ -8,7 +8,14 @@
    initializers) is created on first use. Mutexes are always recursive: relocking a non-recursive nn::os mutex
    would be a game bug on hardware anyway. */
 #include "hos.h"
+#include "hos_vcstat.h"
 #include "hos_slack.h"
+#if defined(A64_STORE_LOG)
+#include "hl_replay.h"   /* (REPLAY2: a CHECK build records these calls for the write-log replay: docs/native-engine/replay.md) */
+#define HLR_BD(b) do { if (hl_replay_boundary_gate(&(b), c)) return; } while (0)
+#else
+#define HLR_BD(b) ((void)0)
+#endif
 #include <stdlib.h>
 #include <stddef.h>
 #include <string.h>
@@ -169,7 +176,7 @@ static void insert_locked(Obj *o) {
         uint64_t ncap = cap ? cap * 2 : 1 << 16;
         if (!cap) tstride = getenv("HOS_OBJ_PACK") ? 2 : 1;
         const uint64_t ns = tstride;
-        Table *t = (Table *)calloc(1, sizeof(Table) + ncap * (sizeof(Obj *) + sizeof(uint64_t) + 1));
+        Table *t = (Table *)hos_xcalloc(1, sizeof(Table) + ncap * (sizeof(Obj *) + sizeof(uint64_t) + 1), "os: sync object table");   /* (CRASH0412: never NULL) */
         Obj **nt = t->slot;
         t->cap = ncap;
         t->stride = ns;
@@ -342,7 +349,10 @@ static Obj *obj_lookup(uint64_t key, int kind) {
             memset(&o->owner, 0, sizeof *o - offsetof(Obj, owner));
             __atomic_store_n(&o->kind, 0, __ATOMIC_RELAXED);
         } else {
-            o = (Obj *)calloc(1, sizeof *o);
+            /* (CRASH0412: at the commit limit calloc answers NULL and InitializeSRWLock wrote through it, obj_lookup+0x478 on an
+               InitializeMutex, 1 report of v0.4.4 with the commit 34714 of 34719 MB: now the wait, the notice and the fatal of
+               hos_alloc_failed, as the NVN layer's allocations have) */
+            o = (Obj *)hos_xcalloc(1, sizeof *o, "os: sync object");
         }
         InitializeSRWLock(&o->lk);
         InitializeConditionVariable(&o->cv);
@@ -446,7 +456,7 @@ static int64_t spin_ns(void) {
     static int64_t ns = -1;
     if (ns < 0) {
         const char *e = getenv("HOS_SPIN_US");
-        ns = (e ? atoll(e) : 20) * 1000;
+        ns = (e ? atoll(e) : hos_spin_default_us()) * 1000;
     }
     return ns;
 }
@@ -463,18 +473,25 @@ static void spin_end(Obj *o, int misses, int ok) {
 }
 static void spin_until_set(Obj *o, volatile int *flag) {
     int misses;
-    if (*flag > 0 || !spin_begin(o, &misses)) return;
-    const int64_t end = hos_now_ns() + spin_ns();
+    if (*flag > 0) return;
+    if (!spin_begin(o, &misses)) {
+        hos_vs_add(VS_SPIN_SKIP, 1);   /* (HOS_VC_STAT: the adaptive rule skipped it, or HOS_SPIN_US=0) */
+        return;
+    }
+    const int64_t t0 = hos_now_ns(), end = t0 + spin_ns();
     for (;;) {
         for (int i = 0; i < 16; i++) {
             if (*flag > 0) {
                 spin_end(o, misses, 1);
+                if (__builtin_expect(hos_vs_on, 0)) hos_vs_add(VS_SPIN, 1), hos_vs_add(VS_SPIN_OK, 1), hos_vs_add(VS_SPIN_NS, hos_now_ns() - t0);
                 return;
             }
             _mm_pause();
         }
-        if (hos_now_ns() >= end) {
+        const int64_t now = hos_now_ns();
+        if (now >= end) {
             spin_end(o, misses, 0);
+            if (__builtin_expect(hos_vs_on, 0)) hos_vs_add(VS_SPIN, 1), hos_vs_add(VS_SPIN_MISS, 1), hos_vs_add(VS_SPIN_NS, now - t0);
             return;
         }
     }
@@ -663,17 +680,28 @@ HLE(_ZN2nn2os13FinalizeMutexEPNS0_9MutexTypeE) {
     if (watched(ARG(0))) watch_log("finalize", ARG(0), 0, c, NULL);
     drop(ARG(0));
 }
-HLE(_ZN2nn2os9LockMutexEPNS0_9MutexTypeE) {
+HLE(_ZN2nn2os9LockMutexEPNS0_9MutexTypeE) { HLR_BD(hlb_mutex_lock);
     Obj *m = obj(ARG(0), K_MUTEX);
     if (watched(ARG(0))) watch_log("lock", ARG(0), 0, c, m);
     mutex_lock(m, ARG(0), c);
     if (watched(ARG(0))) watch_log("locked", ARG(0), 0, c, m);
 }
-HLE(_ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE) {
+HLE(_ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE) { HLR_BD(hlb_mutex_unlock);
     Obj *m = obj(ARG(0), K_MUTEX);
     if (watched(ARG(0))) watch_log("unlock", ARG(0), 0, c, m);
     mutex_unlock(m);
 }
+/* (longshot 0bedaaad3) A guest nn::os mutex locked and unlocked from host code as the game's own LockMutex and UnlockMutex do
+   it (recursive for the calling guest thread): for a fix that runs game code under a lock the game forgot (host/hl_sound_queue.c).
+   guest is a mutex the game initialised. 1 when another thread was seen holding it (the lock waited) */
+int hos_guest_mutex_lock(uint64_t guest, Ctx *c) {
+    Obj *m = obj(guest, K_MUTEX);
+    HosThread *h = __atomic_load_n(&m->owner, __ATOMIC_RELAXED);
+    const int waited = h && h != hos_self();
+    mutex_lock(m, guest, c);
+    return waited;
+}
+void hos_guest_mutex_unlock(uint64_t guest) { mutex_unlock(obj(guest, K_MUTEX)); }
 HLE(_ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE) {
     Obj *m = obj(ARG(0), K_MUTEX);
     HosThread *self = hos_self();
@@ -909,8 +937,8 @@ void hos_event_signal(uint64_t guest_event) { event_signal(obj(guest_event, K_EV
 
 HLE(_ZN2nn2os15InitializeEventEPNS0_9EventTypeEbNS0_14EventClearModeE) { event_init(ARG(0), (int)(ARG(1) & 1), (int)ARG(2)); }
 HLE(_ZN2nn2os13FinalizeEventEPNS0_9EventTypeE) { drop(ARG(0)); }
-HLE(_ZN2nn2os11SignalEventEPNS0_9EventTypeE) { event_signal(obj(ARG(0), K_EVENT)); }
-HLE(_ZN2nn2os10ClearEventEPNS0_9EventTypeE) { event_clear(obj(ARG(0), K_EVENT)); }
+HLE(_ZN2nn2os11SignalEventEPNS0_9EventTypeE) { HLR_BD(hlb_event_set); event_signal(obj(ARG(0), K_EVENT)); }
+HLE(_ZN2nn2os10ClearEventEPNS0_9EventTypeE) { HLR_BD(hlb_event_clear); event_clear(obj(ARG(0), K_EVENT)); }
 
 /* HOS_WAIT_LOG=1 (diagnostic): event waits by guest caller and thread every 5 s (count, total, longest), the
    longest first: what a thread blocks on */
@@ -1151,8 +1179,7 @@ HLE(_ZN2nn2os21ReleaseLightSemaphoreEPNS0_18LightSemaphoreTypeEi) { sema_release
 static void queue_init(uint64_t key, int capacity) {
     Obj *q = fresh(key, K_QUEUE);
     q->qcap = capacity > 0 ? capacity : 1;
-    q->q = (uint64_t *)calloc(q->qcap, 8);
-    if (!q->q) hos_fatal(NULL, "os: message queue of %d entries", q->qcap);   /* (hookshot: was written through NULL) */
+    q->q = (uint64_t *)hos_xcalloc((size_t)q->qcap, 8, "os: message queue");   /* (never NULL: waits at the commit limit, then says out of memory) */
 }
 /* (mkw-recomp) HOS_QUEUE_TRACE=1: the first 400 puts (thread, queue, value) */
 static void queue_trace(Obj *q, uint64_t v, const char *what) {
@@ -1356,7 +1383,7 @@ HLE(_ZN2nn2os19LinkMultiWaitHolderEPNS0_13MultiWaitTypeEPNS0_19MultiWaitHolderTy
     AcquireSRWLockExclusive(&mw_lock);
     if (mw->nlinks == mw->caplinks) {
         mw->caplinks = mw->caplinks ? mw->caplinks * 2 : 8;
-        mw->links = (Obj **)realloc(mw->links, mw->caplinks * sizeof *mw->links);
+        mw->links = (Obj **)hos_xrealloc(mw->links, mw->caplinks * sizeof *mw->links, "os: multi-wait links");
     }
     mw->links[mw->nlinks++] = h;
     h->mw = mw;
@@ -1422,7 +1449,7 @@ HLE(_ZN2nn2os22MoveAllMultiWaitHolderEPNS0_13MultiWaitTypeES2_) {
     for (int i = 0; i < from->nlinks; i++) {
         if (to->nlinks == to->caplinks) {
             to->caplinks = to->caplinks ? to->caplinks * 2 : 8;
-            to->links = (Obj **)realloc(to->links, to->caplinks * sizeof *to->links);
+            to->links = (Obj **)hos_xrealloc(to->links, to->caplinks * sizeof *to->links, "os: multi-wait links");
         }
         to->links[to->nlinks++] = from->links[i];
         from->links[i]->mw = to;
@@ -1451,7 +1478,7 @@ HLE(_ZN2nn2os11SystemEventC2ENS0_14EventClearModeEb) { event_init(ARG(0), 0, (in
 HLE(_ZN2nn2os11SystemEventD2Ev) { drop(ARG(0)); }
 
 /* ---- the remaining waits on the HLE's objects ----------------------------------------------------------------- */
-HLE(_ZN2nn2os9WaitEventEPNS0_9EventTypeE) { event_wait(obj(ARG(0), K_EVENT), 0, 0); }
+HLE(_ZN2nn2os9WaitEventEPNS0_9EventTypeE) { HLR_BD(hlb_event_wait); event_wait(obj(ARG(0), K_EVENT), 0, 0); }
 HLE(_ZN2nn2os12TryWaitEventEPNS0_9EventTypeE) { RET(event_wait(obj(ARG(0), K_EVENT), 0, 1)); }
 HLE(_ZN2nn2os14TimedWaitEventEPNS0_9EventTypeENS_8TimeSpanE) {
     RET(event_wait(obj(ARG(0), K_EVENT), (int64_t)ARG(1) > 0 ? (int64_t)ARG(1) : 1, (int64_t)ARG(1) <= 0));

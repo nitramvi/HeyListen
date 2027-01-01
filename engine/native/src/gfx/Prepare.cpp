@@ -196,6 +196,7 @@ bool bind_textures(const PrepareInputs& in, uint32_t mode, PrepareOutputs& out) 
         // (without bit 7 the handle is asked whatever the tag; the binds by the tag, as the uniform blocks')
         if (tag != 0xff && tag != 0xfe) return false;
         PrepareOutputs::Texture& d = out.textures[out.texture_count++];
+        d = PrepareOutputs::Texture{};   // (an entry is written whole when claimed: the array is not zeroed with the outputs)
         d.deferred = deferred;
         d.entry = s.entry;
         d.texture = s.texture;
@@ -215,10 +216,16 @@ bool bind_textures(const PrepareInputs& in, uint32_t mode, PrepareOutputs& out) 
 
 PrepareOutputs Prepare::decide(const PrepareInputs& in, bool state_step) {
     PrepareOutputs out;
-    auto left = [](PrepareRoute r) {
-        PrepareOutputs none;   // (nothing written, nothing called: the translation does the whole call)
-        none.route = r;
-        return none;
+    decide_into(in, state_step, out);
+    return out;
+}
+
+void Prepare::decide_into(const PrepareInputs& in, bool state_step, PrepareOutputs& out) {
+    PrepareOutputsHead& head = out;
+    head = PrepareOutputsHead{};   // (the arrays of binds and textures are claimed entry by entry, never read past their counts)
+    auto left = [&head](PrepareRoute r) {
+        head = PrepareOutputsHead{};   // (nothing written, nothing called: the translation does the whole call)
+        head.route = r;
     };
     if (!in.material) return left(PrepareRoute::NoMaterial);   // (returns 0, nothing written)
     PrepareRoute route = PrepareRoute::Cached;
@@ -314,7 +321,6 @@ PrepareOutputs Prepare::decide(const PrepareInputs& in, bool state_step) {
     if (in.cluster && ((in.drawable_kinds & 4) || in.cluster_count)) return left(PrepareRoute::Clusters);
     out.route = route;
     out.result = 1;   // (the material entry's first word is not 0)
-    return out;
 }
 
 void Prepare::emit(const PrepareOutputs& out, const PrepareHandles& at, CommandSink& sink, bool with_state) {

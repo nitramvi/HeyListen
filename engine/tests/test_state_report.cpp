@@ -2,7 +2,7 @@
 
 // tests/test_state_report.py: gpu/vk/state_report.h, the pipeline state telemetry's rules: which records are new, the dedupe and what was
 // sent before, the cap, the gating, the payload. Without arguments it runs its own checks; "verdict <file of records>" prints record_ok
-// of each 528 bytes (the python test compares them with tools/release/check_states.py), "payload <player list> <shipped list> <sent
+// of each 696 bytes (the python test compares them with tools/release/check_states.py), "payload <player list> <shipped list> <sent
 // file or -> <cap>" prints the body that would be posted.
 #include "../gpu/vk/state_report.h"
 
@@ -16,7 +16,7 @@
 
 namespace sr = mkwvk::state_report;
 
-using Rec = std::string;   // (528 bytes)
+using Rec = std::string;   // (696 bytes)
 
 static void put32(Rec& r, size_t at, uint32_t v) { for (int i = 0; i < 4; i++) r[at + i] = (char)(v >> (8 * i) & 0xFF); }
 static void put64(Rec& r, size_t at, uint64_t v) { for (int i = 0; i < 8; i++) r[at + i] = (char)(v >> (8 * i) & 0xFF); }
@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
     }
 
     // the format: the layout the shipped list has, and the hash vk_draw.cpp's state_hash makes
-    CHECK("record size", sr::kRecordSize == 528 && sr::kHeaderSize == 12);
+    CHECK("record size", sr::kRecordSize == 696 && sr::kHeaderSize == 12);
     {
         Rec zero(sr::kRecordSize, '\0');
         CHECK("FNV-1a over the record", sr::record_hash((const uint8_t*)zero.data()) != 0 && sr::record_hash((const uint8_t*)good(1).data()) != sr::record_hash((const uint8_t*)good(2).data()));
@@ -85,8 +85,9 @@ int main(int argc, char** argv) {
             {"0 samples", 52, 0, 4}, {"128 samples", 52, 128, 4}, {"depth format 185", 56, 185, 4}, {"has depth 2", 60, 2, 4}, {"colour format 185", 68, 185, 4},
             {"17 attributes", 232, 17, 4}, {"a stride over 16 bits", 236, 0x10000, 4}, {"a divisor over 20 bits", 300, 0x100000, 4}, {"blend enables over 8 bits", 364, 0x100, 4},
             {"polygon mode over 16 bits", 372, 0x10000, 4}, {"depth clamp 2", 376, 2, 4}, {"alpha to coverage 2", 380, 2, 4}, {"padding", 384, 1, 4},
-            {"25 answers", 388, 25, 4}, {"33 questions", 392, 33, 4}, {"an answer past its count", 396, 1, 4}, {"an answer with stage 6", 396, 6u << 28, 4},
-            {"a question past its count", 492, 1, 1}, {"the tail padding", 524, 1, 1},
+            {"129 answers", 388, 129, 4}, {"97 questions", 392, 97, 4}, {"an answer past its count", 468, 1, 1}, {"a reserved word of 2", 396, 2, 4},
+            {"17 pointer words", 400, 17, 4}, {"a pointer word past its count", 404, 1, 4},
+            {"a question past its count", 596, 1, 1}, {"the tail padding", 692, 1, 1},
         };
         for (const Bad& b : bad) {
             Rec r = good(3);
@@ -97,8 +98,8 @@ int main(int argc, char** argv) {
             CHECK(b.what, !ok(r));
         }
         Rec r = good(4);
-        put32(r, 388, 2), put32(r, 396, 5u << 28 | 3u << 12), put32(r, 400, 1u << 8), put32(r, 392, 2), r[492] = 1, r[493] = 2;
-        CHECK("answers and questions within their counts", ok(r));
+        put32(r, 388, 2), put32(r, 392, 2), put32(r, 400, 1), put32(r, 404, 3u << 24 | 4u << 16 | 0x60), r[468] = 2, r[469] = (char)0x83, r[596] = 1, r[597] = 2;
+        CHECK("answers, questions and pointer words within their counts", ok(r));
     }
     // no name and no path: the shipped list's own rules (a path or the user's name would be in a hash by chance only)
     {
@@ -170,7 +171,7 @@ int main(int argc, char** argv) {
         std::vector<Rec> many;
         for (uint64_t i = 1; i <= sr::kMaxRecords + 200; i++) many.push_back(good(i));
         const sr::Batch big = sr::select_new(list_of(many), none, none);
-        CHECK("the session's cap: 1800 records, under 1 MB", big.count == sr::kMaxRecords && big.over_cap == 200 && big.list.size() < 1000000 && sr::kMaxRecords <= 2000);
+        CHECK("the session's cap: 1400 records, under 1 MB", big.count == sr::kMaxRecords && big.over_cap == 200 && big.list.size() < 1000000 && sr::kMaxRecords <= 2000);
         CHECK("nothing in the shipped list is new", sr::select_new(list_of({good(1)}), sr::list_hashes(list_of({good(1)})), none).count == 0);
         CHECK("no list, nothing", sr::select_new("", shipped, none).count == 0 && sr::select_new("garbage", shipped, none).count == 0);
     }
@@ -187,6 +188,46 @@ int main(int argc, char** argv) {
         CHECK("little endian", first[8] == 1 && first[9] == 0 && first[16] == 2);
     }
 
+    // the one-time forget: the version of the sent-memory
+    {
+        bool valid = true;
+        const std::string old = std::string("HKSENT1", 7) + std::string(1, (char)0) + std::string(16, (char)120);
+        CHECK("the old version's file reads as empty, not valid", sr::sent_decode(old, &valid).empty() && !valid);
+        CHECK("an older file is recognised, this version's and a stranger's are not",
+              sr::sent_is_older(old) && !sr::sent_is_older(sr::sent_encode({1}, true)) && !sr::sent_is_older("") && !sr::sent_is_older("HKSTATE1xxxxxxxx") && !sr::sent_is_older("HKSEN"));
+        CHECK("the version is 2", sr::kSentMagic[6] == '2');
+    }
+    // a player's list of several thousand records drains over successive sessions, each record once, the cap held every session
+    {
+        std::vector<Rec> recs;
+        for (uint64_t i = 1; i <= 5000; i++) recs.push_back(good(i));
+        const std::string list = list_of(recs);
+        const auto shipped = sr::list_hashes(list_of({good(1), good(2)}));
+        std::string file;   // (the sent file as it is on disk: the reset's empty header first)
+        file.append(sr::kSentMagic, 8);
+        std::unordered_set<uint64_t> got;
+        size_t sessions = 0, queued_total = 0;
+        for (; sessions < 20; sessions++) {
+            // (the window's close and the exit both queue: the second takes what the first left of the cap, and the sent file grows between them)
+            size_t queued = 0;
+            for (int call = 0; call < 2; call++) {
+                const auto now = sr::sent_decode(file);
+                const sr::Batch b = sr::select_new(list, shipped, now, sr::session_room(queued));
+                if (call == 0 && !b.count) break;
+                for (uint64_t h : b.hashes) CHECK("a record is queued once over all the sessions", got.insert(h).second);
+                queued += b.count;
+                file += sr::sent_encode(b.hashes, false);
+            }
+            if (!queued) break;
+            CHECK("a session queues at most the cap", queued <= sr::kMaxRecords && queued_total + queued <= 4998);
+            queued_total += queued;
+            CHECK("the second call of a session finds the cap used", sr::session_room(queued) == sr::kMaxRecords - queued);
+        }
+        CHECK("every record of the list but the shipped two is queued, in 4 sessions", queued_total == 4998 && got.size() == 4998 && sessions == 4);
+        CHECK("then nothing is left", sr::select_new(list, shipped, sr::sent_decode(file)).count == 0);
+        CHECK("room: none once the cap is used", sr::session_room(sr::kMaxRecords) == 0 && sr::session_room(sr::kMaxRecords + 5) == 0 && sr::session_room(0) == sr::kMaxRecords);
+    }
+
     // the encoding
     CHECK("base64", sr::base64("") == "" && sr::base64("f") == "Zg==" && sr::base64("fo") == "Zm8=" && sr::base64("foo") == "Zm9v" && sr::base64("foobar") == "Zm9vYmFy");
     CHECK("base64 of every byte", unbase64(sr::base64(std::string("\x00\xff\x10\x80\x7f", 5))) == std::string("\x00\xff\x10\x80\x7f", 5));
@@ -197,8 +238,8 @@ int main(int argc, char** argv) {
         sr::Meta m;
         m.version = "v0.4.0", m.release = true, m.driver = "NVIDIA 566.36", m.vendor_id = 0x10DE, m.state_stamp = 0x0123456789abcdefull, m.shader_stamp = 0xfedcba9876543210ull;
         const std::string p = sr::payload_json(m, b);
-        const std::string head = "{\"v\":1,\"version\":\"v0.4.0\",\"release\":true,\"state_stamp\":\"0123456789abcdef\",\"shader_stamp\":\"fedcba9876543210\","
-                                 "\"vendor_id\":4318,\"driver\":\"NVIDIA 566.36\",\"record_size\":528,\"count\":2,\"states\":\"";
+        const std::string head = "{\"v\":2,\"version\":\"v0.4.0\",\"release\":true,\"state_stamp\":\"0123456789abcdef\",\"shader_stamp\":\"fedcba9876543210\","
+                                 "\"vendor_id\":4318,\"driver\":\"NVIDIA 566.36\",\"record_size\":696,\"count\":2,\"states\":\"";
         CHECK("the payload's fields, in order", p.compare(0, head.size(), head) == 0 && p.substr(p.size() - 2) == "\"}");
         CHECK("the records are the list as it is stored, base64", unbase64(p.substr(head.size(), p.size() - head.size() - 2)) == list_of({good(1), good(2)}));
         m.version = "v\"1\\x\n" + std::string(100, 'a'), m.driver = std::string(200, 'd');
