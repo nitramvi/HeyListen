@@ -1,8 +1,13 @@
-<h1 align="center">HeyListen for Intel Arc</h1>
+<p align="center">
+  <img src="arc/img/banner.svg" alt="HeyListen for Arc: the Ocarina of Time (Switch 2) recomp, fixed for Intel Arc" width="100%">
+</p>
 
 <p align="center">
-  <b>The fork of HeyListen that makes <i>Ocarina of Time</i> (Switch 2) look right and run smoothly on Intel Arc integrated GPUs.</b><br>
-  Developed and tested on an <b>MSI Claw 8 AI+</b> (Core Ultra 7 258V, <b>Arc 140V</b>, Lunar Lake), driver 32.0.101.9261.
+  <a href="https://github.com/nitramvi/HeyListen/releases/latest"><img alt="Latest Arc release" src="https://img.shields.io/github/v/release/nitramvi/HeyListen?label=arc%20release&color=00c7fd"></a>
+  <img alt="Based on HeyListen v0.4.4" src="https://img.shields.io/badge/based%20on-HeyListen%20v0.4.4-3b82f6">
+  <img alt="GPU: Intel Arc" src="https://img.shields.io/badge/GPU-Intel%20Arc-0068b5">
+  <img alt="Tested on MSI Claw 8 AI+" src="https://img.shields.io/badge/tested%20on-MSI%20Claw%208%20AI%2B-1c2a44">
+  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
 </p>
 
 <p align="center">
@@ -20,14 +25,44 @@
 This repository contains **no game code, keys, firmware, ROM or generated files**. The game is still built on your PC
 from your own copy, exactly as upstream HeyListen does it. Only source code and pipeline lists are published here.
 
+## Why this fork exists
+
+HeyListen turns your own copy of *Ocarina of Time* (Switch 2) into a native PC game, and on NVIDIA it flies. Its
+developers test on NVIDIA only and ask Intel and AMD players for reports, so here is the Intel report, with the fixes
+attached.
+
+I ([nitramvi](https://github.com/nitramvi)) play on an **MSI Claw 8 AI+**, a handheld with an Intel **Arc 140V**. On
+it, HeyListen v0.4.4 ran fast, but the forest came out burnt white, half the scene was missing and the whole picture
+flickered in about four frames out of ten. Not something you can play. After a few long nights of GPU dumps and screen
+recordings on the Claw, the cause turned out to be two Intel-specific problems (details below). Fixed, it looks
+like the console.
+
+<p align="center">
+  <img src="arc/img/before-after.svg" alt="Illustration: on the left the forest burnt white and half drawn (v0.4.4 on the Arc 140V); on the right the same scene with normal colours (this fork)" width="100%">
+</p>
+
 *En castellano:* este fork arregla HeyListen en las GPU Intel Arc integradas (probado en la MSI Claw 8 AI+). Sin él la
 imagen sale quemada en blanco y parpadea; con él se ve como en la consola, sin parpadeo, y suma XeSS y FSR 4. Las
 instrucciones están abajo, y para cualquier problema abrí un issue.
 
 ## What it fixes
 
-Upstream HeyListen is tested on NVIDIA only. On the Arc 140V, v0.4.4 ran fast but looked broken. This fork's branch
-`arc` is v0.4.4 plus these changes:
+<p align="center">
+  <img src="arc/img/flicker.svg" alt="Frames that flicker: about 40% before, 0% with this fork. Pipeline states ready before you play: about 9,800 before, about 83,000 with this fork" width="100%">
+</p>
+
+The branch `arc` is HeyListen v0.4.4 plus these changes, in plain words:
+
+- **The picture is whole again.** On Intel, the depth pre-pass drew with stale data, so the colour pass threw away the
+  ground, the trees and the characters. Now every draw gets fresh data.
+- **No more flicker.** On an integrated GPU, the GPU was reading the game's memory while the CPU was already writing the
+  next frame. A mirror copy fixes it (`RX_VK_MIRROR=1`).
+- **Intel XeSS and AMD FSR 4** as upscaler choices in the menu, next to the game's own and FSR 3.1.
+- **Far fewer first-visit stutters**, with Longshot's community pipeline lists converted for HeyListen (about 83,000
+  pipeline states instead of ~9,800) and pipeline libraries.
+
+<details>
+<summary><b>The technical version: each problem, its cause and the fix</b></summary>
 
 | Problem on Intel Arc (v0.4.4) | Cause | Fix in this fork |
 |---|---|---|
@@ -42,7 +77,15 @@ Also included: Intel translation parity with Eden and Lichii, Longshot's Intel f
 boolean stop in the storage-buffer base search), native -1..1 depth through depth clip control, and an **L3+R3**
 controller shortcut that marks the log and saves a screenshot (no keyboard needed on a handheld).
 
-### Numbers on the MSI Claw 8 AI+ (Kokiri Forest, 3 minutes, frame generation off)
+</details>
+
+### Numbers on the MSI Claw 8 AI+
+
+<p align="center">
+  <img src="arc/img/upscalers.svg" alt="Frame rate by upscaler in Kokiri Forest: game's own 25.8 fps, Intel XeSS 24.6 fps, AMD FSR 4 21.7 fps, portable profile about 33 fps" width="100%">
+</p>
+
+Kokiri Forest, 3 minutes per run, frame generation off:
 
 | | v0.4.4 | This fork |
 |---|---|---|
@@ -117,6 +160,9 @@ should benefit too, but they are untested. Reports are welcome in the issues, wi
   pipeline lists, collected by its players.
 - **Eden**, **Eglantine** and **Lichii**: the Intel translation behaviour this fork matches.
 - **Intel XeSS SDK** headers (MIT, `engine/third_party/xess`).
+- The banner, illustration and charts in [`arc/img/`](arc/img) are drawn for this fork (plain SVG, no game art).
+
+**Sister project:** [Lichii-arc](https://github.com/nitramvi/Lichii-arc), the Lichii emulator tuned for Intel Arc, for the rest of the Switch and Switch 2 library.
 
 Everything below is upstream HeyListen's README, unchanged.
 
