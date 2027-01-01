@@ -2352,7 +2352,7 @@ NV(nvnCommandBufferEndRecording) {
         const int64_t rs3 = rs_now();
         InterlockedAdd64(&rs_ns[RS_END_WAIT], rs1 - rs0), InterlockedAdd64(&rs_ns[RS_END_HOLD], rs3 - rs1);
         InterlockedIncrement64(&rs_ns[RS_END_N]);
-        if (recording % 60000 == 0)
+        if (recording % 60000 == 0) {   // (both lines: without the braces the second was written at every recording, 134 MB of log in 3 minutes)
             hos_log("nvn: reclock (ms, all threads, so far): AddControlMemory wait %.1f hold %.1f (%lld calls, dead release %.1f); "
                     "EndRecording wait %.1f hold %.1f (%lld calls, sweeps %.1f); replay asks %.1f (%lld)", rs_ns[RS_ADD_WAIT] * 1e-6, rs_ns[RS_ADD_HOLD] * 1e-6,
                     (long long)rs_ns[RS_ADD_N], rs_ns[RS_FREE] * 1e-6, rs_ns[RS_END_WAIT] * 1e-6, rs_ns[RS_END_HOLD] * 1e-6,
@@ -2361,6 +2361,7 @@ NV(nvnCommandBufferEndRecording) {
                     "submit expansion %.1f ms %.1f MB (%lld); resolve_deferred %.1f ms", rs_ns[RS_FLAT_NS] * 1e-6, rs_ns[RS_FLAT_B] / 1048576.0, rs_ns[RS_CALL_NS] * 1e-6,
                     rs_ns[RS_CALL_B] / 1048576.0, (long long)rs_ns[RS_CALL_N], rs_ns[RS_EXP_NS] * 1e-6, rs_ns[RS_EXP_B] / 1048576.0, (long long)rs_ns[RS_EXP_N],
                     rs_ns[RS_RES_NS] * 1e-6);
+        }
     }
     if ((report || swept) && rec_log_away()) {
         const int away = hos_vcore_away();
