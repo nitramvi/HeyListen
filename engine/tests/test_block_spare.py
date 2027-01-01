@@ -62,6 +62,26 @@ int main() {
     std::vector<int> out = s.idle(r, 31 * S);                // (11 is 31 s old, 12 is 30 s old: one goes, one stays ready)
     CHECK(out.size() == 1 && out[0] == 11 && s.count(a) == 1);
     CHECK(s.idle(r, 1000 * S).empty() && s.take(a) == 12 && s.total() == 0);
+    // the spare handed over is the one the GPU used last, a block VMA gave back (0) after every one the filler used; the one to use
+    // again is the one unused the longest and long enough; put back, it keeps its idle time and is the next one taken
+    {
+        Spares<int> w;
+        const Rule rw = rule("6", "2", "30", 0x8086, true);
+        Spares<int>::Entry e{};
+        CHECK(!w.take_stale(2 * S, 100 * S, &e));
+        CHECK(w.give(a, 61, rw.keep, 10 * S, 10 * S) && w.give(a, 62, rw.keep, 11 * S, 14 * S) && w.give(a, 63, rw.keep, 12 * S));
+        CHECK(!w.take_stale(2 * S, 11 * S, &e) == false && e.handle == 63 && e.warm_ns == 0 && w.total() == 2);   // (never used: first)
+        e.warm_ns = 12 * S;
+        CHECK(w.put_back(e, rw.keep) && w.total() == 3);
+        CHECK(!w.take_stale(2 * S, 11 * S + S / 2, &e));       // (61 used 1.5 s before: not yet)
+        CHECK(w.take_stale(2 * S, 13 * S, &e) && e.handle == 61 && e.since_ns == 10 * S);
+        e.warm_ns = 13 * S;
+        CHECK(w.put_back(e, rw.keep));
+        Spares<int>::Entry was{};
+        CHECK(w.take(a, &was) == 62 && was.warm_ns == 14 * S);  // (used last, though put in before the others)
+        CHECK(w.take(a, &was) == 61 && was.since_ns == 10 * S && w.take(a) == 63 && w.total() == 0);
+        CHECK(w.give(a, 64, 1, 0) && w.take_stale(0, 0, &e) && w.give(a, 65, 1, 0) && !w.put_back(e, 1));   // (no room any more)
+    }
     // with nothing made ahead (ready 0) every spare goes when idle, and the filler is asked for nothing
     const Rule r0 = rule("4", "0", "10", 0, false);
     CHECK(s.give(a, 31, r0.keep, 0) && !s.wants(a, r0) && !s.wants(b, r0));
@@ -126,7 +146,7 @@ def main():
     al = function(vma, "VKAPI_ATTR VkResult VKAPI_CALL allocate(VkDevice device, const VkMemoryAllocateInfo* ai, const VkAllocationCallbacks* cb, VkDeviceMemory* out) {")
     assert "block_spare::block_wanted(rule(), ai->allocationSize, kImageBlock, plain_chain(ai, &flags), mappable(ai->memoryTypeIndex))" in al, \
         "not only the pools' blocks of a type the CPU cannot map"
-    i_take = al.index("spares.take(key)")
+    i_take = al.index("spares.take(key, &was)")
     i_make = al.index("VkResult r = vkAllocateMemory(device, ai, cb, out);", i_take)
     assert i_take < i_make, "a spare is not tried first"
     assert "known[*out] = key;" in al, "a block made in the frame is not noted, so it could never be kept"
@@ -149,7 +169,7 @@ def main():
     assert i_unlock < i_alloc < fl.index("lk.lock();", i_alloc), "the filler allocates with the lock held: the frame would wait for it"
     # (the block made ahead is warmed before it is handed over, with the lock released: the driver's first use of it is the filler's)
     i_warm = fl.index("warm(device, m, key);")
-    assert i_alloc < i_warm < fl.index("lk.lock();", i_alloc) and fl.index("spares.give(key, m, rule().keep, now_ns())") > i_warm, \
+    assert i_alloc < i_warm < fl.index("lk.lock();", i_alloc) and fl.index("spares.give(key, m, rule().keep, now_ns(), made_warm ? now_ns() : 0)") > i_warm, \
         "a block made ahead is handed over before it is warmed, or warmed with the lock held"
     wm = function(vma, "WarmCost warm(VkDevice device, VkDeviceMemory memory, const block_spare::Key& key) {")
     assert "vkBindBufferMemory(device, buffer, memory, 0)" in wm and "vkCmdFillBuffer(cb, buffer, 0, 4096, 0);" in wm and \
@@ -158,8 +178,16 @@ def main():
     assert "std::lock_guard pl(dev.present_mu);" in wm and wm.index("std::lock_guard pl(dev.present_mu);") < wm.index("vkQueueSubmit2(dev.queue, 1, &si, fence)"), \
         "a submit on the replay's queue without its lock"
     assert 'getenv("RX_VK_BLOCK_SPARE_WARM")' in function(vma, "int warm_mode() {"), "RX_VK_BLOCK_SPARE_WARM is not read"
+    # (a spare is used again out of the table and with the lock released, and goes back after; a block VMA gives back wakes the filler)
+    i_stale, i_again = fl.index("spares.take_stale(rewarm_ns(), now, &stale)"), fl.index("warm(device, stale.handle, stale.key);")
+    assert i_stale < fl.index("lk.unlock();") < i_again < fl.index("lk.lock();", i_again) < fl.index("spares.put_back(stale, rule().keep)"), \
+        "a spare is used again in the table or with the lock held"
+    assert "!want && ram && rewarm_ns() > 0 &&" in fl, "a spare is used again before a block that is wanted is made, or short of RAM"
+    assert "cv.notify_one();" in kp and 'getenv("RX_VK_BLOCK_SPARE_REWARM_S")' in function(vma, "int64_t rewarm_ns() {"), \
+        "a block given back does not wake the filler, or RX_VK_BLOCK_SPARE_REWARM_S is not read"
+    assert "spares.take(key, &was)" in al, "what the spare handed over was is not logged"
     # (no lost wake-up: the only wait is the one taken when, looked at under the lock, there is nothing to do)
-    assert fl.count("cv.wait_for(") == 1 and fl.index("if (out.empty() && !want) {") < fl.index("cv.wait_for(") < fl.index("lk.unlock();"), \
+    assert fl.count("cv.wait_for(") == 1 and fl.index("if (out.empty() && !want && !again) {") < fl.index("cv.wait_for(") < fl.index("lk.unlock();"), \
         "the filler can sleep with a block to make (a request that came while it was in the driver)"
     print("PASS the wiring")
 

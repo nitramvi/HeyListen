@@ -11,7 +11,9 @@
 // So a block VMA gives back is kept here instead of freed (up to `keep`), the next block VMA asks for is one of those, and a thread of
 // its own keeps `ready` of them made ahead, so the allocation's page faults are taken off the frame. A kept block above `ready` that
 // nothing took for `idle` seconds goes back to the driver, and all of them do when the PC is short of RAM or the driver refuses an
-// allocation. (Longshot added the same idea for the Steam Deck the day before, #4559 RX_VK_VMA_BLOCK_RESERVE, in a tree this fork
+// allocation. The driver's work for a block comes with the GPU's first use of it, not with the allocation (measured: the allocation
+// 0.4-5 ms, the first 4 KB written 74-86 ms and the 32.8k faults), so the filler uses each block before it hands it over, and uses a
+// spare again when its last use is `refresh` old (RX_VK_BLOCK_SPARE_WARM, RX_VK_BLOCK_SPARE_REWARM_S in vk_vma.cpp). (Longshot added the same idea for the Steam Deck the day before, #4559 RX_VK_VMA_BLOCK_RESERVE, in a tree this fork
 // does not have yet: its rules for what may be kept, and its giving everything back under pressure, are followed here.)
 //
 // Plain state, no Vulkan: tests/test_block_spare.py compiles this header and drives it.
@@ -71,22 +73,43 @@ public:
     struct Entry {
         Key key;
         H handle;
-        int64_t since_ns;
+        int64_t since_ns;   // (when it became a spare: what idle() goes by)
+        int64_t warm_ns;    // (when the GPU last used the block, as far as is known here; 0: not known, a block VMA gave back)
     };
-    /// a spare of that key (the last one put in: the most likely still resident), or a null handle
-    H take(const Key& key) {
-        for (size_t i = v_.size(); i-- > 0;)
-            if (v_[i].key == key) {
-                const H h = v_[i].handle;
-                v_.erase(v_.begin() + (long)i);
-                return h;
-            }
-        return H{};
+    /// a spare of that key, or a null handle: the one the GPU used last (the most likely still resident; a block VMA gave back and
+    /// the filler has not used yet comes after every one it has), of equals the last one put in. *info: the entry it was
+    H take(const Key& key, Entry* info = nullptr) {
+        size_t best = v_.size();
+        for (size_t i = 0; i < v_.size(); i++)
+            if (v_[i].key == key && (best == v_.size() || v_[i].warm_ns >= v_[best].warm_ns)) best = i;
+        if (best == v_.size()) return H{};
+        const H h = v_[best].handle;
+        if (info) *info = v_[best];
+        v_.erase(v_.begin() + (long)best);
+        return h;
     }
     /// keeps a block (given back by VMA, or made ahead) if there is room: false, the caller frees it
-    bool give(const Key& key, H handle, int keep, int64_t now_ns) {
+    bool give(const Key& key, H handle, int keep, int64_t now_ns, int64_t warm_ns = 0) {
         if ((int)v_.size() >= keep) return false;
-        v_.push_back({key, handle, now_ns});
+        v_.push_back({key, handle, now_ns, warm_ns});
+        return true;
+    }
+    /// the spare the GPU used the longest ago, if that is refresh_ns ago or more (or not known): taken out into *out, for the filler
+    /// to use the block again with no lock held; put_back returns it. false: none is that old
+    bool take_stale(int64_t refresh_ns, int64_t now_ns, Entry* out) {
+        size_t best = v_.size();
+        for (size_t i = 0; i < v_.size(); i++)
+            if (now_ns - v_[i].warm_ns >= refresh_ns && (best == v_.size() || v_[i].warm_ns < v_[best].warm_ns)) best = i;
+        if (best == v_.size()) return false;
+        *out = v_[best];
+        v_.erase(v_.begin() + (long)best);
+        return true;
+    }
+    /// a spare take_stale took out, back as the last one put in (the next one taken: just used), its idle time as it was; false, no
+    /// room any more (blocks came back meanwhile): the caller frees it
+    bool put_back(const Entry& e, int keep) {
+        if ((int)v_.size() >= keep) return false;
+        v_.push_back(e);
         return true;
     }
     int count(const Key& key) const {

@@ -2,7 +2,7 @@
  "schema": 1,
  "generated_by": "engine/scripts/list_switches.py",
  "scope": "C, C++ and headers under engine/ (engine/tests and vendored trees other than a64-kit excluded) and the Python the builder, the lifter and the scripts run: getenv, std::getenv, _wgetenv, the code's own env helpers and table-driven reads, and os.environ.",
- "count": 1936,
+ "count": 1937,
  "switches": [
   {
    "name": "A64_",
@@ -11456,7 +11456,7 @@
     },
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 1040
+     "line": 1088
     },
     {
      "path": "host/hos_hostsplit.c",
@@ -15622,7 +15622,7 @@
     },
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 542
+     "line": 590
     }
    ],
    "default": "unset",
@@ -21689,7 +21689,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 1155
+     "line": 1203
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -22986,12 +22986,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 748
+     "line": 796
     }
    ],
    "default": "16",
    "values": "a whole number",
-   "explanation": "undocumented: gpu/vk/vk_vma.cpp:748 (in `big_image_bytes()`) reads it as a number: `static const uint64_t big = (uint64_t)(getenv(\"RX_VK_BIG_IMAGE_MB\") ? std::max(0, atoi(getenv(\"RX_VK_BIG_IMAGE_MB\")))...`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_vma.cpp:796 (in `big_image_bytes()`) reads it as a number: `static const uint64_t big = (uint64_t)(getenv(\"RX_VK_BIG_IMAGE_MB\") ? std::max(0, atoi(getenv(\"RX_VK_BIG_IMAGE_MB\")))...`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -23028,7 +23028,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 979
+     "line": 1027
     }
    ],
    "default": "off (unset)",
@@ -23174,7 +23174,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 213
+     "line": 215
     }
    ],
    "default": "unset",
@@ -23195,7 +23195,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 219
+     "line": 221
     }
    ],
    "default": "unset",
@@ -23216,13 +23216,34 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 216
+     "line": 218
     }
    ],
    "default": "unset",
    "values": "text",
    "explanation": "RX_VK_BLOCK_SPARE_READY=<n>: the 128 MB image blocks a thread of its own keeps made ahead, so a frame that needs a new block does not wait for the driver (default 2, never above RX_VK_BLOCK_SPARE; 0: blocks are only kept, none made ahead).",
    "comment": "RX_VK_BLOCK_SPARE_READY=<n>: the 128 MB image blocks a thread of its own keeps made ahead, so a frame that needs a new block does not wait for the driver (default 2, never above RX_VK_BLOCK_SPARE; 0: blocks are only kept, none made ahead).",
+   "documented_in": null,
+   "source": "comment at gpu/vk/vk_vma.cpp",
+   "documented": true,
+   "set_via": "In `hookshot_env.txt`, or in the environment.",
+   "use": null
+  },
+  {
+   "name": "RX_VK_BLOCK_SPARE_REWARM_S",
+   "area": "memory",
+   "group": "VRAM, pools and mirrors",
+   "audience": "developer",
+   "files": [
+    {
+     "path": "gpu/vk/vk_vma.cpp",
+     "line": 299
+    }
+   ],
+   "default": "unset",
+   "values": "text (`2` named)",
+   "explanation": "RX_VK_BLOCK_SPARE_REWARM_S=<s>: a spare 128 MB image block the GPU has not used for this many seconds is used again by the filler (4 KB written, as RX_VK_BLOCK_SPARE_WARM=2 does for a block made ahead), and so is every block VMA gives back, at once: a spare's pages can be gone by the time it is handed over (10 minutes of Kokiri Forest with the blocks made ahead warmed: two spares still cost 32832 faults and 107-110 ms in the frame that took them). Default 2; 0: a spare is never used again.",
+   "comment": "RX_VK_BLOCK_SPARE_REWARM_S=<s>: a spare 128 MB image block the GPU has not used for this many seconds is used again by the filler (4 KB written, as RX_VK_BLOCK_SPARE_WARM=2 does for a block made ahead), and so is every block VMA gives back, at once: a spare's pages can be gone by the time it is handed over (10 minutes of Kokiri Forest with the blocks made ahead warmed: two spares still cost 32832 faults and 107-110 ms in the frame that took them). Default 2; 0: a spare is never used again.",
    "documented_in": null,
    "source": "comment at gpu/vk/vk_vma.cpp",
    "documented": true,
@@ -23237,7 +23258,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 284
+     "line": 287
     }
    ],
    "default": "unset",
@@ -28920,7 +28941,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 777
+     "line": 825
     }
    ],
    "default": "off (unset)",
@@ -28941,7 +28962,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 570
+     "line": 618
     }
    ],
    "default": "the engine's own value",
@@ -28962,7 +28983,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 642
+     "line": 690
     }
    ],
    "default": "unset",
@@ -28983,7 +29004,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 665
+     "line": 713
     }
    ],
    "default": "64",
@@ -29004,7 +29025,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 661
+     "line": 709
     }
    ],
    "default": "512",
@@ -30164,12 +30185,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 811
+     "line": 859
     }
    ],
    "default": "off (unset)",
    "values": "on or off (0, false, off, no and empty are off)",
-   "explanation": "undocumented: gpu/vk/vk_vma.cpp:811 (in `create_image_()`) reads it as an on/off switch: `if (getenv(\"RX_VK_LOG_DEDICATED\") && told++ < 200)`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_vma.cpp:859 (in `create_image_()`) reads it as an on/off switch: `if (getenv(\"RX_VK_LOG_DEDICATED\") && told++ < 200)`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -30982,7 +31003,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 1017
+     "line": 1065
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -32759,12 +32780,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 817
+     "line": 865
     }
    ],
    "default": "off (unset)",
    "values": "on or off (0, false, off, no and empty are off)",
-   "explanation": "undocumented: gpu/vk/vk_vma.cpp:817 (in `create_image_()`) reads it as an on/off switch: `static const bool no_pool = getenv(\"RX_VK_NO_IMAGE_POOL\") != nullptr;`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_vma.cpp:865 (in `create_image_()`) reads it as an on/off switch: `static const bool no_pool = getenv(\"RX_VK_NO_IMAGE_POOL\") != nullptr;`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -36577,7 +36598,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 871
+     "line": 919
     }
    ],
    "default": "unset",
@@ -39302,7 +39323,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 582
+     "line": 630
     }
    ],
    "default": "off (unset)",
@@ -39428,7 +39449,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 1148
+     "line": 1196
     }
    ],
    "default": "0",
@@ -40630,7 +40651,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_vma.cpp",
-     "line": 758
+     "line": 806
     }
    ],
    "default": "0",

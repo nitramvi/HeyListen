@@ -206,6 +206,8 @@ block_spare::Key fill_keys[block_spare::kMaxKeys];            // (what the fille
 int fill_nkeys = 0;
 bool filler_started = false;
 std::atomic<int64_t> st_taken{0}, st_kept{0}, st_made{0}, st_made_ns{0}, st_made_max_ns{0}, st_idle{0}, st_missed{0}, st_drained{0};
+std::atomic<int64_t> st_again{0}, st_again_cold{0};   // (spares used again by the filler, and the ones of them whose pages were gone)
+constexpr int64_t kColdFaults = 16384;                // (page faults that say a 128 MB block's pages were brought in: 32.8k measured)
 const block_spare::Rule& rule() {
     static const block_spare::Rule r = [] {
         // RX_VK_BLOCK_SPARE=<n>: the emptied 128 MB image blocks kept at most, handed to the next request instead of a new allocation
@@ -258,10 +260,11 @@ void report_locked() {
     if (n < last + 16 && last) return;
     last = n ? n : 1;
     logf("vk: spare memory blocks: %lld asked for, %lld of them a spare (%lld had to be made in the frame); %lld kept when emptied, %lld made "
-         "ahead (%.1f ms each, %.1f the longest), %lld given back unused, %lld given back for want of memory; %d spare now",
+         "ahead (%.1f ms each, %.1f the longest), %lld given back unused, %lld given back for want of memory; %lld times a spare used "
+         "again off the frame, %lld of them with its pages gone; %d spare now",
          (long long)n, (long long)st_taken.load(), (long long)st_missed.load(), (long long)st_kept.load(), (long long)st_made.load(),
          st_made.load() ? st_made_ns.load() / 1e6 / st_made.load() : 0.0, st_made_max_ns.load() / 1e6, (long long)st_idle.load(),
-         (long long)st_drained.load(), spares.total());
+         (long long)st_drained.load(), (long long)st_again.load(), (long long)st_again_cold.load(), spares.total());
 }
 /// the process's page faults so far (Windows; elsewhere 0): what a step of warm() cost is the difference
 int64_t faults_now() {
@@ -283,6 +286,19 @@ int warm_mode() {
     static const int v = [] {
         const char* e = getenv("RX_VK_BLOCK_SPARE_WARM");
         return e && *e ? std::clamp(atoi(e), 0, 2) : 2;
+    }();
+    return v;
+}
+// RX_VK_BLOCK_SPARE_REWARM_S=<s>: a spare 128 MB image block the GPU has not used for this many seconds is used again by the
+// filler (4 KB written, as RX_VK_BLOCK_SPARE_WARM=2 does for a block made ahead), and so is every block VMA gives back, at once:
+// a spare's pages can be gone by the time it is handed over (10 minutes of Kokiri Forest with the blocks made ahead warmed: two
+// spares still cost 32832 faults and 107-110 ms in the frame that took them). Default 2; 0: a spare is never used again. Each one
+// that had lost its pages is logged with how long it had gone unused, which is the driver's (or Windows') patience measured.
+int64_t rewarm_ns() {
+    static const int64_t v = [] {
+        const char* e = getenv("RX_VK_BLOCK_SPARE_REWARM_S");
+        const double s = e && *e ? atof(e) : 2.0;
+        return warm_mode() >= 2 && s > 0 ? (int64_t)(s * 1e9) : (int64_t)0;
     }();
     return v;
 }
@@ -384,8 +400,13 @@ void filler(VkDevice device) {
             out.insert(out.end(), all.begin(), all.end());
         }
         const block_spare::Key* want = ram && now >= hold_until ? spares.next_wanted(fill_keys, fill_nkeys, rule()) : nullptr;
-        if (out.empty() && !want) {
-            cv.wait_for(lk, std::chrono::seconds(5));
+        // (a block to make goes first; else the spare unused the longest is used again: out of the table meanwhile, so that no image
+        // is put in it with the filler's buffer on it)
+        block_spare::Spares<VkDeviceMemory>::Entry stale{};
+        const bool again = !want && ram && rewarm_ns() > 0 && spares.take_stale(rewarm_ns(), now, &stale);
+        if (out.empty() && !want && !again) {
+            // (with spares to look at again, a quarter of a second; a request or a block given back wakes it before)
+            cv.wait_for(lk, rewarm_ns() > 0 && spares.total() ? std::chrono::milliseconds(250) : std::chrono::milliseconds(5000));
             continue;
         }
         const bool make = want != nullptr;
@@ -395,6 +416,8 @@ void filler(VkDevice device) {
         VkDeviceMemory m = VK_NULL_HANDLE;
         VkResult r = VK_SUCCESS;
         int64_t ns = 0;
+        bool made_warm = false;   // (the block made was used by the GPU here)
+        const int64_t t_again = now;
         if (make) {
             VkMemoryAllocateFlagsInfo fi{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
             fi.flags = key.flags;
@@ -407,6 +430,7 @@ void filler(VkDevice device) {
             const int64_t alloc_ns = now_ns() - t0, alloc_faults = faults_now() - f0;
             if (r == VK_SUCCESS && m) {
                 const WarmCost w = warm(device, m, key);   // (RX_VK_BLOCK_SPARE_WARM: the driver's first use of the block, here)
+                made_warm = w.ok && warm_mode() >= 2;
                 static int told = 0;
                 if (told < 12 || told % 16 == 0)
                     logf("vk: spare memory blocks: a block made ahead: allocated in %.1f ms (%lld page faults in the process meanwhile), a buffer "
@@ -417,15 +441,32 @@ void filler(VkDevice device) {
             }
             ns = now_ns() - t0;
         }
+        if (again) {
+            const WarmCost w = warm(device, stale.handle, stale.key);
+            const int64_t faults = w.bind_faults + w.write_faults;
+            const bool cold = faults >= kColdFaults;
+            st_again++, st_again_cold += cold;
+            static int told_cold = 0, told = 0;
+            if (cold ? told_cold++ < 200 : told++ < 8)
+                logf("vk: spare memory blocks: a spare used again off the frame, %s: %.1f ms, %lld page faults, %.1f ms with the replay's queue "
+                     "taken%s%s", stale.warm_ns ? "unused for a while" : "as VMA gave it back", w.bind_ms + w.write_ms, (long long)faults,
+                     w.locked_ms, cold ? ": its pages were gone" : "", w.ok ? "" : ": not used, the driver refused");
+            if (stale.warm_ns && cold) logf("vk: spare memory blocks: that spare had gone %.1f s unused", (t_again - stale.warm_ns) / 1e9);
+            stale.warm_ns = now_ns();   // (refused too: not tried again at once)
+        }
         bool surplus = false;
         lk.lock();
         if (make && r == VK_SUCCESS && m) {
             st_made++, st_made_ns += ns;
             if (ns > st_made_max_ns.load()) st_made_max_ns = ns;
-            if (spares.give(key, m, rule().keep, now_ns())) known[m] = key;
+            if (spares.give(key, m, rule().keep, now_ns(), made_warm ? now_ns() : 0)) known[m] = key;
             else surplus = true;   // (blocks came back meanwhile: no room)
         } else if (make) {
             hold_until = now_ns() + 10000000000LL;
+        }
+        if (again && !spares.put_back(stale, rule().keep)) {   // (no room any more: blocks came back meanwhile)
+            known.erase(stale.handle);
+            m = stale.handle, surplus = true;
         }
         if (surplus) {
             lk.unlock();
@@ -464,9 +505,15 @@ VKAPI_ATTR VkResult VKAPI_CALL allocate(VkDevice device, const VkMemoryAllocateI
             filler_started = true;
             std::thread(filler, device).detach();
         }
-        if (VkDeviceMemory m = spares.take(key)) {
+        block_spare::Spares<VkDeviceMemory>::Entry was{};
+        if (VkDeviceMemory m = spares.take(key, &was)) {
             *out = m;   // (still in `known`)
             st_taken++;
+            static int told = 0;   // (read against frames.csv: whether a frame that cost a block's faults took a spare just used or not)
+            if (told++ < 400) {
+                if (was.warm_ns) logf("vk: spare memory blocks: a spare handed over, used by the GPU %.1f s before", (now_ns() - was.warm_ns) / 1e9);
+                else logf("vk: spare memory blocks: a spare handed over as VMA gave it back %.1f s before, not used since", (now_ns() - was.since_ns) / 1e9);
+            }
             report_locked();
             cv.notify_one();   // (the filler makes the next one)
             return VK_SUCCESS;
@@ -499,6 +546,7 @@ bool keep(VkDeviceMemory memory, const VkAllocationCallbacks* cb) {
     if (it == known.end()) return false;
     if (ram_to_spare() && spares.give(it->second, memory, rule().keep, now_ns())) {
         st_kept++;
+        cv.notify_one();   // (the filler uses it again at once: RX_VK_BLOCK_SPARE_REWARM_S)
         return true;
     }
     known.erase(it);
