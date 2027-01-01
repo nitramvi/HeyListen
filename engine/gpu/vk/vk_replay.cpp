@@ -256,7 +256,7 @@ void tl_at_present(int64_t presents) {
         std::vector<uint32_t> ord(n);
         for (uint32_t i = 0; i < n; i++) ord[i] = i;
         std::sort(ord.begin(), ord.end(), [](uint32_t a, uint32_t b) { return tl_ring[a].t < tl_ring[b].t; });
-        logf("vk: tl begin (%u events from present %lld)", n, (long long)tl_from);
+        logf("vk: tl begin (%u events from present %lld, base %lld ns)", n, (long long)tl_from, (long long)tl_t0);   // (RECRUN7: base = steady_clock ns = hos_now_ns, to cut HOS_SAMPLE_NS samples to the window)
         for (uint32_t i : ord) {
             const TlEv& e = tl_ring[i];
             logf("vk: tl %9.3f %-22s %-14s %#llx %#llx %#llx", (e.t - tl_t0) / 1e6, e.thread, e.what, (unsigned long long)e.a,
@@ -3481,7 +3481,7 @@ void replay(VkCommandBuffer& cmd, NvnState& s, const uint8_t* p, const uint8_t* 
                 const int32_t bits = payload<int32_t>(a, avail);   // (TICK-057: ORDER_FRAGMENTS(_TILED) and INVALIDATE_TEXTURE only)
                 if (game_barrier_narrow_on() && (bits & 0x6) && !(bits & ~0x16)) game_fragment_barrier(cmd);
                 else {
-                    // (GPUPOV, RX_VK_BARRIER_HAZARD=1, off by default) the barrier the game asks for here is left out when what
+                    // (GPUPOV, RX_VK_BARRIER_HAZARD bit 1, on by default: =0 turns it off) the barrier the game asks for here is left out when what
                     // it would order is named (no dispatch, copy or storage-writing draw since the last recorded barrier):
                     // the next barrier of this command buffer (a pass start, a dispatch's, the recording's end) is recorded
                     // with no work in between and orders the same. end_pass closed the pass above, and mesh_conv's batch has a

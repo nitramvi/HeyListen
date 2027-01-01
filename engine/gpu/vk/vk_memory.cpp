@@ -50,6 +50,7 @@
 #include "wb_cpu_words_set.h"   // (RX_VK_WB_CPU_WORDS_FAST)
 #include "wb_guess.h"   // (issue 50: a CPU write makes a lazy pool eager, RX_VK_WB_POOL_EAGER)
 #include "wb_defer.h"        // (WBL1: the write-back put off to the frame's end, RX_VK_WB_LAZY; ProjectReLink, pixl27)
+#include "wb_touch.h"        // (MEM1: the write-back put off until the CPU touches the page, RX_VK_WB_TOUCH)
 #include "gone_ring.h"        // (TICK-052: the recording threads' pool table)
 #include "shaders/msync_scatter_comp_spv.h"   // (TICK-021: the mirror syncs' scatter copy)
 #ifdef __linux__
@@ -136,6 +137,12 @@ struct Pool {
     std::vector<uint64_t> wbl_flushing;    // (a bit a page: in this recording's flush, memory_wb_flush_queue: not put off again by it)
     std::vector<uint32_t> wbl_flush_words; // (the words of wbl_flushing that are not zero)
     uint32_t wbl_pending_n = 0;
+    // (MEM1, RX_VK_WB_TOUCH / RX_VK_WB_OWN_STAMP) a page: the generation it had when the GPU's write-back last looked at it (its own
+    // binding's stamp), and the value of the recording whose write was put off; the pool promoted back to the write-back at the
+    // submission's end (too many faults), and its pages put off to be written back at the next present (drain)
+    std::vector<uint32_t> wbl_own;
+    std::vector<uint64_t> wbl_val;
+    bool wbt_promoted = false, wbt_drain = false;
     uint32_t mirror_id = 0;      // (TICK-048: a new number at each mirror_make; the sync diff's page hashes name their mirror)
     uint64_t idle_freed_epoch = 0;   // (TICK-057: its mirror last given back as idle, at this submission; 0: never)
     uint32_t remade = 0;             // (TICK-057: its mirror made again within kLongIdle of being given back as idle)
@@ -245,9 +252,21 @@ int64_t st_pm_why[6] = {};   // (a binding imported: no recording, refused, para
 bool staging_into_mirror(Pool& p, std::vector<VkBufferCopy>& runs, VkCommandBuffer cmd = VK_NULL_HANDLE);
 struct SrwMutex {   // (a slim reader/writer lock: half std::mutex's cost, taken for every buffer a draw binds)
     SRWLOCK l = SRWLOCK_INIT;
-    void lock() { AcquireSRWLockExclusive(&l); }
-    void unlock() { ReleaseSRWLockExclusive(&l); }
-    bool try_lock() { return TryAcquireSRWLockExclusive(&l) != 0; }   // (WBL1: the guard's fault handler)
+#ifdef _WIN32   // (MEM1, RX_VK_WB_TOUCH: the thread holding it, so that a fault on that thread does not wait for it; a TEB read)
+    std::atomic<uint32_t> owner{0};
+    static uint32_t me() { return (uint32_t)GetCurrentThreadId(); }
+#else
+    std::atomic<uint32_t> owner{0};
+    static uint32_t me() { return 0; }   // (the touch is Windows-only)
+#endif
+    void lock() { AcquireSRWLockExclusive(&l); owner.store(me(), std::memory_order_relaxed); }
+    void unlock() { owner.store(0, std::memory_order_relaxed); ReleaseSRWLockExclusive(&l); }
+    bool try_lock() {   // (WBL1: the guard's fault handler)
+        if (!TryAcquireSRWLockExclusive(&l)) return false;
+        owner.store(me(), std::memory_order_relaxed);
+        return true;
+    }
+    bool mine() const { return me() && owner.load(std::memory_order_relaxed) == me(); }
 };
 SrwMutex pools_mu;
 uint32_t generation = ~0u;
@@ -2527,6 +2546,9 @@ inline bool submitted_known(uint64_t page, uint32_t pgen, uint64_t view) {
     return submitted_page_reuse(page, pgen, view, sp.page, sp.pgen, sp.view);
 }
 bool late_fix_slot_pending(uint32_t gen, uint32_t slot, uint64_t* value);   // (TICK-060, below)
+bool lfr_diag_on();   // (RECRUN8, RX_VK_LFR_DIAG=1: below)
+void lfr_diag_wb(uint64_t guest_lo, uint64_t guest_hi, uint64_t value, char kind);
+void lfr_diag_wait(uint32_t gen, uint32_t slot, uint64_t page, uint64_t a, uint64_t z, uint8_t gm, uint64_t gpu, uint32_t pgen_read, uint64_t lv);
 bool guarded_copy(void* dst, const void* src, size_t n);   // (below)
 std::atomic<int64_t> st_late_def_full{0}, st_late_reads{0}, st_late_syncs{0};   // (TICK-060)
 // (PIPE3) reads that took guest memory for a page whose capture entry was taken before a write since (the capture's copy is not
@@ -2543,6 +2565,11 @@ bool memory_read_as_submitted(uint64_t gpu, void* dst, uint64_t n) {
     if (!n || !capture_on() || !captures_seen.load(std::memory_order_relaxed)) return true;
     const uint64_t guest = gpu < (1ull << 40) ? gpu : host->gpu_guest(gpu);
     if (!guest) return true;
+    // (RECRUN9, RX_VK_LFR_LAG=<L>: on at 3 by default, =0 off) a 0x40 block the replay's reads waited for before (the 0x80 pointer table a GPU pass writes each frame, read by vk_bank's pointer scan; it is not the exposure meter): the readback ring's
+    // entry L frames old, with no wait for the GPU; with RX_VK_LFR_CHECK=1 the old path runs and the ring is compared with what it read
+    static const int lfr_lag = rbring_lfr_lag();
+    const bool lfr_one = lfr_lag && n == 64 && (guest & 4095) + n <= 4096;
+    if (lfr_one && !rbring_lfr_check_on() && rbring_lfr_serve(guest, n, dst)) return true;
     const uint64_t page0 = guest >> kPageShift, page1 = (guest + n - 1) >> kPageShift;
     const uint64_t view = cap_view_gen.load(std::memory_order_acquire);
     if (page0 == page1 && submitted_known(page0, page_gen(page0), view)) return true;
@@ -2561,6 +2588,7 @@ bool memory_read_as_submitted(uint64_t gpu, void* dst, uint64_t n) {
         bool out_wait = false;
         uint64_t out_lv = 0;
         int out_tries = 0;
+        const bool lfr_lag_on = lfr_one;
         auto overlay = [&](const uint64_t guest, uint8_t* const dst, const uint64_t n) {   // (the capture's pages over [guest, guest + n) of guest memory, into dst)
         bool stale = false;
         for (uint64_t page = guest >> kPageShift; page < (guest + n + 4095) >> kPageShift; page++) {
@@ -2575,11 +2603,16 @@ bool memory_read_as_submitted(uint64_t gpu, void* dst, uint64_t n) {
             // (TICK-060m), so this read and the GPU take the same bytes, the slot's, as with the take's wait. Only past the wait's
             // timeouts (the value not reached in 2 s) guest memory as it is, not kept for the next reads
             if (uint64_t lv = 0; late_fix_slot_pending(e.gen, e.slot, &lv)) {
+                if (lfr_lag_on && n == 64 && a == guest && z - a == n) rbring_lfr_note(guest, n);   // (RECRUN9: this read waits: its range is one to stage)
                 if (late_out && out_tries < 3) {
                     out_wait = true, out_lv = lv;
                     return;
                 }
+                if (lfr_diag_on())   // (RECRUN8: this read's range noted with the fix, before the wait: the fix compares the slot's bytes over it)
+                    lfr_diag_wait(e.gen, e.slot, page, a, z, b->second.gmask && e.slot < b->second.gmask->size() ? (*b->second.gmask)[e.slot] : 0xff, gpu, page_gen(page), lv);
+                vk_tl_note("lfr-wait+", lv, page);   // (RECRUN7 diag, RX_VK_TL only: the value waited for and the page; the wait's end carries what was completed)
                 vk_timeline_wait_sent(lv);
+                vk_tl_note("lfr-wait-", lv, vk_timeline_completed());
                 memory_late_fix_apply(vk_timeline_completed());
                 st_late_reads.fetch_add(1, std::memory_order_relaxed);
                 if (late_fix_slot_pending(e.gen, e.slot, nullptr)) {
@@ -2648,6 +2681,7 @@ bool memory_read_as_submitted(uint64_t gpu, void* dst, uint64_t n) {
         }
     }
     pages_from += from;
+    if (lfr_one && rbring_lfr_check_on()) rbring_lfr_check(guest, n, dst);   // (RECRUN9, RX_VK_LFR_CHECK=1)
     if (++reads % 20000 == 0)
         logf("vk: replay reads of guest memory as submitted: %lld (%lld pages from the captures); of them %lld took guest memory for a "
              "page written after its capture's copy (at least: counted in batches)",
@@ -2886,6 +2920,7 @@ void wb_pages_note(uint64_t guest_lo, uint64_t guest_hi, uint64_t value, bool tr
     // (trace false: a checked staged write-back, traced where it lands, memory_staged_apply)
     if (trace && guest_hi > guest_lo) trace_gpu(MKWVK_TRACE_WRITEBACK, guest_lo, guest_hi - guest_lo, 0, value);
     if (off || !value || guest_hi <= guest_lo) return;
+    if (lfr_diag_on()) lfr_diag_wb(guest_lo, guest_hi, value, 'w');   // (RECRUN8, RX_VK_LFR_DIAG=1)
     std::lock_guard lk(wb_pages_mu);
     for (uint64_t p = guest_lo >> kPageShift; p <= (guest_hi - 1) >> kPageShift; p++) wb_pages.set(p, value);
 }
@@ -4252,7 +4287,15 @@ bool late_defer_on() {   // (TICK-060: on by default after the PC 3050 confirm; 
     }();
     return v;
 }
+struct LfrRead {   // (RECRUN8 diag: a read that waited at a pending fix: its range in the slot's page)
+    uint32_t slot, off, len;
+    uint8_t gm;
+    uint32_t pgen_read;
+    uint64_t page;
+};
 struct LateFix {
+    std::vector<LfrRead> lfr;                            // (RECRUN8, RX_VK_LFR_DIAG only)
+    uint64_t done_at_take = 0;                           // (RECRUN8: completed() when the take began)
     uint64_t value = 0;                                  // (the late pages' write-back: their slots copied again once it is done)
     uint32_t gen = 0;                                    // (the capture's generation: its slots in the capture table)
     uint8_t* map = nullptr;                              // (the capture's buffer, kept in cap_bufs until its submission is done)
@@ -4291,6 +4334,120 @@ size_t late_fix_count() {
     std::lock_guard lk(late_fix_mu);
     return late_fixes.size();
 }
+// ---- (RECRUN8) RX_VK_LFR_DIAG=1 (off by default): what the late-fix wait of a replay read is for ----
+// At each wait in memory_read_as_submitted: the read's offset and length in the page, the page's write-back ranges (wb_pages_note's:
+// 'w'; the readback ring's staged ranges at a submission's end: 'r'), the slot's granule mask, the page's generation at the take, the
+// read and the fix. At the fix, the slot's bytes before and after the copy over each waited read's range (those the read takes from the
+// slot: the granules in the mask) are compared and the differing ones counted: "mism" is what a read with no wait would have got wrong.
+// Lines "lfr wait", "lfr fix", "lfr sum" in the log.
+namespace {
+struct LfrWbRec { uint64_t lo, hi, value; char kind; };
+std::mutex lfr_mu;
+std::deque<LfrWbRec> lfr_wbs;   // (lfr_mu; the last 40,000 write-back registrations)
+std::atomic<int64_t> lfr_n_waits{0}, lfr_n_wait_ovl_flight{0}, lfr_n_wait_ovl_any{0}, lfr_n_wait_pgen{0}, lfr_n_reads_fixed{0},
+    lfr_n_mism_reads{0}, lfr_n_mism_bytes{0}, lfr_n_raw_reads{0}, lfr_n_raw_bytes{0}, lfr_n_fix_pgen{0}, lfr_n_page_changed{0},
+    lfr_n_page_changed_outside{0}, lfr_n_lines{0};
+}
+bool lfr_diag_on() {
+    static const bool v = getenv("RX_VK_LFR_DIAG") && atoi(getenv("RX_VK_LFR_DIAG")) != 0;
+    return v;
+}
+void lfr_diag_wb(uint64_t lo, uint64_t hi, uint64_t value, char kind) {
+    std::lock_guard lk(lfr_mu);
+    lfr_wbs.push_back({lo, hi, value, kind});
+    if (lfr_wbs.size() > 40000) lfr_wbs.pop_front();
+}
+void lfr_diag_wait(uint32_t gen, uint32_t slot, uint64_t page, uint64_t a, uint64_t z, uint8_t gm, uint64_t gpu, uint32_t pgen_read, uint64_t lv) {
+    std::lock_guard lk(late_fix_mu);
+    LateFix* fx = nullptr;
+    for (LateFix& f : late_fixes) {
+        if (f.gen != gen) continue;
+        const auto it = std::lower_bound(f.slots.begin(), f.slots.end(), std::make_pair(slot, 0u));
+        if (it != f.slots.end() && it->first == slot) { fx = &f; break; }
+    }
+    if (!fx) return;   // (the fix was applied meanwhile: no wait)
+    const uint64_t pb = page << kPageShift;
+    fx->lfr.push_back({slot, (uint32_t)(a - pb), (uint32_t)(z - a), gm, pgen_read, page});
+    int ov_flight = 0, ov_any = 0, shown = 0;
+    char line[512];
+    int m = 0;
+    line[0] = 0;
+    {
+        std::lock_guard wl(lfr_mu);
+        for (const LfrWbRec& r : lfr_wbs) {
+            if (r.lo >= pb + 4096 || r.hi <= pb) continue;   // (not in this page)
+            const bool inr = r.lo < z && r.hi > a;
+            const bool flight = r.value > fx->done_at_take;
+            ov_any += inr, ov_flight += inr && flight;
+            if (flight && shown < 6) {
+                shown++;
+                m += snprintf(line + m, sizeof line - m, " %c%u-%u@%llu%s", r.kind, (unsigned)(r.lo > pb ? r.lo - pb : 0),
+                              (unsigned)(r.hi < pb + 4096 ? r.hi - pb : 4096), (unsigned long long)r.value, inr ? "!" : "");
+            }
+        }
+    }
+    const int64_t n = lfr_n_waits.fetch_add(1, std::memory_order_relaxed) + 1;
+    lfr_n_wait_ovl_flight.fetch_add(ov_flight > 0, std::memory_order_relaxed);
+    lfr_n_wait_ovl_any.fetch_add(ov_any > 0, std::memory_order_relaxed);
+    lfr_n_wait_pgen.fetch_add(pgen_read != gen, std::memory_order_relaxed);
+    if (lfr_n_lines.fetch_add(1, std::memory_order_relaxed) < 40000)
+        logf("vk: lfr wait #%lld: gpu %#llx page %#llx off %u len %u gm %02x lv %llu done %llu take_gen %u read_gen %u (%s) ovl_flight %d ovl_any %d; wb in flight:%s",
+             (long long)n, (unsigned long long)gpu, (unsigned long long)pb, (unsigned)(a - pb), (unsigned)(z - a), (unsigned)gm,
+             (unsigned long long)lv, (unsigned long long)vk_timeline_completed(), gen, pgen_read, pgen_read == gen ? "same" : "CPU WROTE",
+             ov_flight, ov_any, line);
+    if (n <= 12) {   // (RECRUN9: what the readback ring knows of the read's range, and of the 0x80 block that starts at the same address)
+        char d1[700], d2[700];
+        rbring_describe(a, z - a, d1, sizeof d1);
+        rbring_describe(a, 0x80, d2, sizeof d2);
+        logf("vk: lfr ring #%lld: %#llx +%llu: %s | +0x80: %s", (long long)n, (unsigned long long)a, (unsigned long long)(z - a), d1, d2);
+    }
+}
+/// (late_fix_mu held, the slot's bytes about to be replaced) before: the slot's bytes as they are
+void lfr_diag_before(const LateFix& f, uint32_t slot, uint8_t* old, bool* have) {
+    *have = false;
+    for (const LfrRead& r : f.lfr)
+        if (r.slot == slot) { *have = true; break; }
+    if (*have) std::memcpy(old, f.map + (uint64_t)slot * 4096, 4096);
+}
+void lfr_diag_after(const LateFix& f, uint32_t slot, uint64_t page, const uint8_t* old) {
+    const uint8_t* nw = f.map + (uint64_t)slot * 4096;
+    uint32_t first = 4096, last = 0, nd = 0;
+    for (uint32_t i = 0; i < 4096; i++)
+        if (old[i] != nw[i]) nd++, first = std::min(first, i), last = i;
+    const uint32_t pg_fix = page_gen(page);
+    lfr_n_fix_pgen.fetch_add(pg_fix != f.gen, std::memory_order_relaxed);
+    if (nd) lfr_n_page_changed.fetch_add(1, std::memory_order_relaxed);
+    bool any_read_hit = false;
+    for (const LfrRead& r : f.lfr) {
+        if (r.slot != slot) continue;
+        int64_t eff = 0, raw = 0;
+        for (uint32_t i = r.off; i < r.off + r.len; i++) {
+            if (old[i] == nw[i]) continue;
+            raw++;
+            if (r.gm == 0xff || (r.gm >> (i / 512) & 1)) eff++;
+        }
+        uint64_t hn = 1469598103934665603ull, ho = hn;   // (the range's bytes after and before the fix, FNV-1a: how often the values move at all)
+        for (uint32_t i = r.off; i < r.off + r.len; i++) hn = (hn ^ nw[i]) * 1099511628211ull, ho = (ho ^ old[i]) * 1099511628211ull;
+        any_read_hit |= raw > 0;
+        lfr_n_reads_fixed.fetch_add(1, std::memory_order_relaxed);
+        lfr_n_mism_reads.fetch_add(eff > 0, std::memory_order_relaxed);
+        lfr_n_mism_bytes.fetch_add(eff, std::memory_order_relaxed);
+        lfr_n_raw_reads.fetch_add(raw > 0, std::memory_order_relaxed);
+        lfr_n_raw_bytes.fetch_add(raw, std::memory_order_relaxed);
+        if (eff || lfr_n_lines.fetch_add(1, std::memory_order_relaxed) < 40000)
+            logf("vk: lfr fix: page %#llx off %u len %u gm %02x: mism %lld (raw %lld); slot changed %u bytes in %u..%u; take_gen %u read_gen %u fix_gen %u; hash before %016llx after %016llx%s",
+                 (unsigned long long)page << kPageShift, (unsigned)r.off, (unsigned)r.len, (unsigned)r.gm, (long long)eff, (long long)raw,
+                 nd, nd ? first : 0, nd ? last : 0, f.gen, r.pgen_read, pg_fix, (unsigned long long)ho, (unsigned long long)hn, eff ? "  MISMATCH" : "");
+    }
+    if (nd && !any_read_hit) lfr_n_page_changed_outside.fetch_add(1, std::memory_order_relaxed);
+    static std::atomic<int64_t> k{0};
+    if (k.fetch_add(1, std::memory_order_relaxed) % 100 == 99)
+        logf("vk: lfr sum: waits %lld (write-back overlapping the read: in flight %lld, any recorded %lld; CPU wrote since take %lld); reads fixed %lld: "
+             "mismatching %lld (%lld bytes), raw-differing %lld (%lld bytes); slots changed by the fix %lld (%lld with no waited read's range changed); fix_gen differs %lld",
+             (long long)lfr_n_waits.load(), (long long)lfr_n_wait_ovl_flight.load(), (long long)lfr_n_wait_ovl_any.load(), (long long)lfr_n_wait_pgen.load(),
+             (long long)lfr_n_reads_fixed.load(), (long long)lfr_n_mism_reads.load(), (long long)lfr_n_mism_bytes.load(), (long long)lfr_n_raw_reads.load(),
+             (long long)lfr_n_raw_bytes.load(), (long long)lfr_n_page_changed.load(), (long long)lfr_n_page_changed_outside.load(), (long long)lfr_n_fix_pgen.load());
+}
 /// The pending fixes whose value done has reached: their late pages copied again from guest memory into their slots (as the
 /// take did after its wait). Called before anything goes to the queue (vk_replay.cpp, the queue's lock held), and by the CPU's
 /// readers of a pending slot once its value is reached (late_fix_mu alone orders them: late_fix_top drops only after the copies).
@@ -4311,6 +4468,15 @@ void memory_late_fix_apply(uint64_t done) {
             ++it;
             continue;
         }
+        if (!f.lfr.empty()) {   // (RECRUN8, RX_VK_LFR_DIAG: the slots a waited read is in compared before and after the copy)
+            static thread_local uint8_t old[4096];
+            for (const auto& [slot, page] : f.slots) {
+                bool have = false;
+                lfr_diag_before(f, slot, old, &have);
+                guarded_copy(f.map + (uint64_t)slot * 4096, base + ((uint64_t)page << kPageShift), 4096);
+                if (have) lfr_diag_after(f, slot, page, old);
+            }
+        } else
         for (const auto& [slot, page] : f.slots)
             guarded_copy(f.map + (uint64_t)slot * 4096, base + ((uint64_t)page << kPageShift), 4096);
         flush_mapped(f.alloc, f.nbytes);
@@ -4735,6 +4901,7 @@ bool take_capture(std::unique_ptr<Capture> c, uint64_t value, uint64_t completed
         if (late_defer) {   // (TICK-060: the late slots copied again once their write-back is done, before anything reads them)
             LateFix f;
             f.value = c->late_value, f.gen = g, f.map = (uint8_t*)b.map, f.alloc = b.alloc, f.nbytes = c->nbytes;
+            f.done_at_take = completed;   // (RECRUN8 diag)
             for (uint32_t i : c->late) f.slots.push_back({i, c->pages[i]});
             static int logged;
             for (uint32_t i : c->late)
@@ -5703,6 +5870,11 @@ constexpr uint64_t kWblHold = ~0ull >> 1;   // (a dead mirror's value while its 
 int64_t st_wbl_put_off, st_wbl_flushed, st_wbl_at_sync, st_wbl_orphaned, st_wbl_no_table, st_wbl_cpu_recent, st_wbl_at_read,
     st_wbl_orphan_skipped, st_wbl_frames;
 int64_t st_wbl_orphan_runs = 0;
+// (MEM1 round 2) why a page or a run was not put off (whole pages, a frame's sum over 600 frames): 0 the run not eligible (bytes), 1 a texture's
+// storage in the run (bytes), 2 not written in enough frames running, 3 unknown to the shadow, 4 shared (mixed), 5 read back, 6 in this
+// recording's flush, 7 the CPU wrote it lately; and what a sync took for a CPU write of a pool's page: 0 the GPU's own stamp (ignored with
+// RX_VK_WB_OWN_STAMP), 1 a page a capture took (the CPU's), 2 another stamp
+int64_t st_wbl_why[8], st_wbl_dirty_src[3];
 uint64_t wbl_period() {   // (RX_VK_WB_LAZY_FRAMES=<n>: a page put off is written back within n presents; see memory_wb_pending)
     static const uint64_t v = wb_defer::period(getenv("RX_VK_WB_LAZY_FRAMES"));
     return v;
@@ -5716,6 +5888,44 @@ bool wbl_flush_own() {   // (RX_VK_WB_LAZY_OWN=1: see memory_wb_flush_own)
     static const bool on = getenv("RX_VK_WB_LAZY_OWN") && atoi(getenv("RX_VK_WB_LAZY_OWN")) != 0;
     return on;
 }
+// ---- (MEM1) RX_VK_WB_TOUCH (default on, =0 off; Windows; needs RX_VK_WB_LAZY on, which the measured link turns on on the 960M and the 3050):
+// the write-back put off until the CPU touches the page, exact, no shadow needed (wb_touch.h). And RX_VK_WB_OWN_STAMP (on with it, =0
+// off; alone =1): the GPU's own binding stamps are not taken for CPU writes by the "CPU wrote it lately" rule ----
+bool wbt_switch() {
+#ifdef _WIN32
+    static const bool v = wb_touch::on(getenv("RX_VK_WB_TOUCH"));
+#else
+    static const bool v = false;
+#endif
+    return v;
+}
+bool wbt_on() {
+    const bool v = wbt_switch() && wbl_on();
+    static int told = -1;
+    if (wbt_switch() && told != (int)v) {
+        told = v;
+        logf("vk: write-back put off until the CPU touches the page (RX_VK_WB_TOUCH): %s (promoted past %u faults in %u frames)",
+             v ? "on" : "off: RX_VK_WB_LAZY is off", wb_touch::promote_limit(getenv("RX_VK_WB_TOUCH_PROMOTE")),
+             wb_touch::window_frames(getenv("RX_VK_WB_TOUCH_WINDOW")));
+    }
+    return v;
+}
+bool wb_own_stamp_on() {
+    static const bool v = wb_touch::own_stamp(getenv("RX_VK_WB_OWN_STAMP"), wbt_switch());
+    return v;
+}
+std::atomic<int64_t> st_wbt_faults{0}, st_wbt_settled{0}, st_wbt_kept{0}, st_wbt_stale{0}, st_wbt_wait_us{0}, st_wbt_rearmed{0},
+    st_wbt_heal{0}, st_wbt_stale_w{0}, st_wbt_direct{0}, st_wbt_kept_w{0};
+int64_t st_wbt_arm_fail = 0, st_wbt_marked = 0, st_wbt_sync_dirty = 0, st_wbt_promoted = 0, st_wbt_drained = 0;
+// (pools_mu) pages no longer pending whose copy into guest memory is recorded but may not be done: armed until `value` is done (then given
+// back, unless put off again meanwhile). value kWbtUnset: the orphans' copy not recorded yet (wbl_orphans_record sets it)
+struct WbtArmed { uint64_t pool_lo, pool_hi, lo, hi, value; };
+std::vector<WbtArmed> wbt_armed;
+constexpr uint64_t kWbtUnset = ~0ull;
+bool wbt_orphaning = false;   // (MEM1: mirror_free and retire_pool: the pages put off go with the mirror or the pool, shadow or not)
+std::atomic<bool> wbt_maybe{false};   // (MEM1: a page was put off by the touch rule once: the settle has something to look at)
+void wbt_armed_release(uint64_t reached, uint64_t lo, uint64_t hi);   // (below, with the settle)
+int wbt_settle(uint64_t guest, uint64_t size, uint64_t fault_g);   // (below: 1 the page given back, 0 kept armed, -1 not done)
 // ---- (ProjectReLink, a diagnostic for RX_VK_WB_LAZY) RX_VK_WB_GUARD=1: who touches a page put off before its write-back ----
 // A page put off is made PAGE_NOACCESS in the game's address space (the GPU's import has its own view of the pages) until it
 // is written back or no longer put off. The first touch of it faults: counted as a read or a write, with the code that did it,
@@ -5742,6 +5952,8 @@ bool wbl_guard_on() {
 struct WbGuardPool {
     std::atomic<uint64_t> lo{0}, hi{0};
     std::atomic<std::atomic<uint64_t>*> bits{nullptr};   // (a bit a page: armed)
+    wb_touch::Faults faults;                // (MEM1: wbl_guard_mu)
+    std::atomic<bool> promote{false};       // (MEM1: too many faults: the next present promotes its pools)
 };
 WbGuardPool wbl_guard_pools[32];   // (never taken out: the handler reads it without a lock)
 std::atomic<int> wbl_guard_n{0};
@@ -5759,8 +5971,90 @@ std::string wbl_guard_where(uint64_t pc) {   // (a code address as module+offset
     snprintf(out, sizeof out, "%s+%#llx", name ? name + 1 : path, (unsigned long long)(pc - (uint64_t)(uintptr_t)m));
     return out;
 }
+// ---- (MEM1, RX_VK_WB_TOUCH) the touch's handling: the settle (below, after the settles of WBL1), and the step over a page left armed ----
+std::mutex wbt_prot_mu;   // (MEM1: a page's bit and its protection change together; a leaf: never held while touching guest memory)
+int wbt_settle(uint64_t guest, uint64_t size, uint64_t fault_g);   // (below: 1 the page given back, 0 kept armed, -1 not done)
+struct WbtStep { void* page; WbGuardPool* gp; uint64_t pg; };
+thread_local WbtStep wbt_steps[4];
+thread_local int wbt_step_n = 0;
+/// The touch goes on once with the page accessible and the trap flag set; the single step after it arms the page again (wbt_single_step)
+void wbt_step_over(EXCEPTION_POINTERS* e, WbGuardPool& gp, uint64_t pg, void* host_page) {
+    {
+        std::lock_guard lk(wbt_prot_mu);
+        DWORD old;
+        VirtualProtect(host_page, 4096, PAGE_READWRITE, &old);
+    }
+    if (wbt_step_n < 4) wbt_steps[wbt_step_n++] = {host_page, &gp, pg};
+#if defined(_M_X64) || defined(__x86_64__)
+    e->ContextRecord->EFlags |= 0x100;   // (TF)
+#endif
+}
+LONG wbt_single_step(EXCEPTION_POINTERS* e) {
+    if (!wbt_step_n) return EXCEPTION_CONTINUE_SEARCH;
+    for (int i = 0; i < wbt_step_n; i++) {
+        const WbtStep& s = wbt_steps[i];
+        std::lock_guard lk(wbt_prot_mu);
+        std::atomic<uint64_t>* bits = s.gp->bits.load(std::memory_order_acquire);
+        if (bits[s.pg >> 6].load(std::memory_order_acquire) >> (s.pg & 63) & 1) {   // (still put off: no access again)
+            DWORD old;
+            VirtualProtect(s.page, 4096, PAGE_NOACCESS, &old);
+        }
+    }
+    wbt_step_n = 0;
+    st_wbt_rearmed++;
+#if defined(_M_X64) || defined(__x86_64__)
+    e->ContextRecord->EFlags &= ~(DWORD)0x100;
+#endif
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+LONG wbt_fault(EXCEPTION_POINTERS* e, WbGuardPool& gp, uint64_t g, uint64_t pg, void* host_page) {
+    const EXCEPTION_RECORD* r = e->ExceptionRecord;
+    const bool write = r->ExceptionInformation[0] == 1;
+    const uint64_t pc = (uint64_t)(uintptr_t)r->ExceptionAddress;
+    const int64_t k = (write ? st_wbg_writes : st_wbg_reads).fetch_add(1) + 1;
+    st_wbt_faults++;
+    {
+        static const uint32_t limit = wb_touch::promote_limit(getenv("RX_VK_WB_TOUCH_PROMOTE"));
+        static const uint32_t window = wb_touch::window_frames(getenv("RX_VK_WB_TOUCH_WINDOW"));
+        std::lock_guard lk(wbl_guard_mu);
+        (write ? wbl_guard_write_pcs : wbl_guard_read_pcs)[pc]++;
+        if (wbl_fault_pages.size() < (1u << 20)) wbl_fault_pages.push_back(g >> kPageShift);   // (the region learned: wbl_note_read)
+        if (wb_touch::note_fault(gp.faults, __atomic_load_n(&wbl_frame_now, __ATOMIC_RELAXED), window, limit)) gp.promote.store(true);
+    }
+    if (k <= 24 && wbl_guard_diag())
+        logf("vk: write-back touch: %s of a page put off, guest %#llx, by %s", write ? "WRITE" : "READ", (unsigned long long)g,
+             wbl_guard_where(pc).c_str());
+    static const uint64_t region = wb_defer::region_bytes(getenv("RX_VK_WB_LAZY_REGION_KB"));
+    const auto t0 = std::chrono::steady_clock::now();
+    static thread_local bool inside = false;
+    // (MEM1 round 3) 0: the page's last write is in a recording not sent yet. The settle copied the mirror after everything sent, so guest
+    // memory holds every write the game could have waited for; the touch (a read or a write) goes on over it and the page stays armed for
+    // that recording, whose words reach guest memory whole once it is sent and touched again: what the write-back at its end did. Round
+    // 2 retried a write for RX_VK_WB_TOUCH_WAIT_MS and then counted it STALE; that one STALE write of the 960M (N4) was this case, not a
+    // touch that missed the GPU's words: the faulting thread was the one the recording waited on (or its submit was held), so the wait
+    // could not end. Only -1 (the settle not done: its locks or its copy) is stale now
+    const int got = inside ? -1 : (inside = true, wbt_settle(wb_defer::region_base(g, region), region, g));
+    inside = false;
+    st_wbt_wait_us += std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
+    if (got == 1) return EXCEPTION_CONTINUE_EXECUTION;   // (the page holds the GPU's words and is accessible)
+    if (got < 0) {
+        if (write) st_wbt_stale_w++;
+        const int64_t n = st_wbt_stale.fetch_add(1) + 1;
+        if (n <= 16)
+            logf("vk: write-back touch: a %s of guest %#llx by %s saw guest memory as it is (the settle's locks were not had in time: "
+                 "%lld so far, the bar is 0)", write ? "write" : "read", (unsigned long long)g, wbl_guard_where(pc).c_str(), (long long)n);
+    } else {
+        st_wbt_kept++;   // (its last write not sent: the touch could not have waited for it; guest memory has every sent write)
+        if (write) st_wbt_kept_w++;
+    }
+    const uint64_t gpg = (g - gp.lo.load(std::memory_order_relaxed)) >> kPageShift;
+    (void)pg;
+    wbt_step_over(e, gp, gpg, host_page);
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
 LONG CALLBACK wbl_guard_handler(EXCEPTION_POINTERS* e) {
     const EXCEPTION_RECORD* r = e->ExceptionRecord;
+    if (r->ExceptionCode == EXCEPTION_SINGLE_STEP) return wbt_single_step(e);   // (MEM1: a touch stepped over a page left armed)
     if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
     const uintptr_t a = (uintptr_t)r->ExceptionInformation[1], base = (uintptr_t)wbl_guard_base.load(std::memory_order_acquire);
     if (!base || a < base) return EXCEPTION_CONTINUE_SEARCH;
@@ -5776,6 +6070,7 @@ LONG CALLBACK wbl_guard_handler(EXCEPTION_POINTERS* e) {
         std::atomic<uint64_t>* bits = gp.bits.load(std::memory_order_acquire);
         const uint64_t pg = (g - lo) >> kPageShift, bit = 1ull << (pg & 63);
         if (!(bits[pg >> 6].load(std::memory_order_acquire) & bit)) continue;
+        if (wbt_switch()) return wbt_fault(e, gp, g, pg, host_page);   // (MEM1, RX_VK_WB_TOUCH: exact, the page given back after its copy)
         DWORD old;
         VirtualProtect(host_page, 4096, PAGE_READWRITE, &old);   // (before the bit goes: no access means the bit is set)
         if (bits[pg >> 6].fetch_and(~bit, std::memory_order_acq_rel) & bit) {
@@ -5806,6 +6101,13 @@ LONG CALLBACK wbl_guard_handler(EXCEPTION_POINTERS* e) {
     if (inside) {   // (given back by another thread between the fault and here)
         MEMORY_BASIC_INFORMATION mi;
         if (VirtualQuery(host_page, &mi, sizeof mi) && mi.Protect == PAGE_READWRITE) return EXCEPTION_CONTINUE_EXECUTION;
+        if (wbt_switch()) {   // (MEM1: no bit says it is put off, yet it is no-access: given back (counted, the bar is 0))
+            std::lock_guard lk(wbt_prot_mu);
+            DWORD old;
+            if (VirtualQuery(host_page, &mi, sizeof mi) && mi.Protect == PAGE_NOACCESS) VirtualProtect(host_page, 4096, PAGE_READWRITE, &old);
+            st_wbt_heal++;
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -5828,14 +6130,16 @@ WbGuardPool* wbl_guard_pool(const Pool& p, bool make) {   // (pools_mu held)
     wbl_guard_n.store(n + 1, std::memory_order_release);
     return &gp;
 }
-/// (pools_mu held) the pages [first, last) of p, just put off: no access from now on
-void wbl_guard_arm(Pool& p, uint64_t first, uint64_t last) {
+/// (pools_mu held) the pages [first, last) of p, just put off: no access from now on. (MEM1) false: not guarded
+bool wbl_guard_arm(Pool& p, uint64_t first, uint64_t last) {
     {   // (HOS_GUEST_LARGE: large pages cannot be reprotected by 4 KB; as a refused VirtualProtect below: the pages are not guarded)
         static const auto overlap = (int (*)(uint64_t, uint64_t))(void*)GetProcAddress(GetModuleHandleA(nullptr), "hos_gl_overlap");
-        if (overlap && last > first && overlap(p.lo + (first << kPageShift), p.lo + (last << kPageShift))) return;
+        if (overlap && last > first && overlap(p.lo + (first << kPageShift), p.lo + (last << kPageShift))) return false;
     }
     WbGuardPool* gp = last > first ? wbl_guard_pool(p, true) : nullptr;
-    if (!gp) return;
+    if (!gp) return false;
+    std::unique_lock<std::mutex> plk(wbt_prot_mu, std::defer_lock);   // (MEM1: with RX_VK_WB_TOUCH only)
+    if (wbt_switch()) plk.lock();
     std::atomic<uint64_t>* bits = gp->bits.load(std::memory_order_relaxed);
     for (uint64_t pg = first; pg < last; pg++) bits[pg >> 6].fetch_or(1ull << (pg & 63), std::memory_order_acq_rel);
     DWORD old;
@@ -5843,9 +6147,10 @@ void wbl_guard_arm(Pool& p, uint64_t first, uint64_t last) {
         static int logged;
         if (logged++ < 4) logf("vk: write-back guard: VirtualProtect failed (%lu)", GetLastError());
         for (uint64_t pg = first; pg < last; pg++) bits[pg >> 6].fetch_and(~(1ull << (pg & 63)), std::memory_order_acq_rel);
-        return;
+        return false;
     }
     st_wbg_armed += (int64_t)(last - first);
+    return true;
 }
 /// (pools_mu held) the pages of [lo, hi) (offsets in p) are no longer put off: given back
 void wbl_guard_disarm(Pool& p, uint64_t lo, uint64_t hi) {
@@ -5856,6 +6161,8 @@ void wbl_guard_disarm(Pool& p, uint64_t lo, uint64_t hi) {
     bool any = false;
     for (uint64_t pg = first; pg < last && !any; pg++) any = bits[pg >> 6].load(std::memory_order_relaxed) >> (pg & 63) & 1;
     if (!any) return;
+    std::unique_lock<std::mutex> plk(wbt_prot_mu, std::defer_lock);   // (MEM1: with RX_VK_WB_TOUCH only)
+    if (wbt_switch()) plk.lock();
     DWORD old;
     VirtualProtect(wbl_guard_base.load() + p.lo + (first << kPageShift), (size_t)((last - first) << kPageShift), PAGE_READWRITE, &old);
     for (uint64_t pg = first; pg < last; pg++) bits[pg >> 6].fetch_and(~(1ull << (pg & 63)), std::memory_order_acq_rel);
@@ -5881,10 +6188,44 @@ void wbl_guard_report(int64_t frames) {
     if (!rd.empty()) logf("vk:   reads by:%s", rd.c_str());
     if (!wr.empty()) logf("vk:   writes by:%s", wr.c_str());
 }
+/// (MEM1) a guest page's armed bit in any guard pool (gp, pg out), and the same page given back in all of them
+bool wbt_armed_at(uint64_t g, WbGuardPool** gp_out = nullptr, uint64_t* pg_out = nullptr) {
+    const int n = wbl_guard_n.load(std::memory_order_acquire);
+    for (int i = 0; i < n; i++) {
+        WbGuardPool& gp = wbl_guard_pools[i];
+        const uint64_t lo = gp.lo.load(std::memory_order_relaxed);
+        if (g < lo || g >= gp.hi.load(std::memory_order_relaxed)) continue;
+        const uint64_t pg = (g - lo) >> kPageShift;
+        if (gp.bits.load(std::memory_order_acquire)[pg >> 6].load(std::memory_order_acquire) >> (pg & 63) & 1) {
+            if (gp_out) *gp_out = &gp;
+            if (pg_out) *pg_out = pg;
+            return true;
+        }
+    }
+    return false;
+}
+void wbt_disarm_guest(uint64_t g) {
+    std::lock_guard plk(wbt_prot_mu);
+    const int n = wbl_guard_n.load(std::memory_order_acquire);
+    uint8_t* const base = wbl_guard_base.load();
+    for (int i = 0; i < n; i++) {
+        WbGuardPool& gp = wbl_guard_pools[i];
+        const uint64_t lo = gp.lo.load(std::memory_order_relaxed);
+        if (g < lo || g >= gp.hi.load(std::memory_order_relaxed)) continue;
+        const uint64_t pg = (g - lo) >> kPageShift;
+        std::atomic<uint64_t>& w = gp.bits.load(std::memory_order_acquire)[pg >> 6];
+        if (!(w.load(std::memory_order_acquire) >> (pg & 63) & 1)) continue;
+        DWORD old;
+        VirtualProtect(base + (g & ~4095ull), 4096, PAGE_READWRITE, &old);   // (before the bit goes: no access means the bit is set)
+        w.fetch_and(~(1ull << (pg & 63)), std::memory_order_acq_rel);
+    }
+}
 #else
-void wbl_guard_arm(Pool&, uint64_t, uint64_t) {}
+bool wbl_guard_arm(Pool&, uint64_t, uint64_t) { return false; }
 void wbl_guard_disarm(Pool&, uint64_t, uint64_t) {}
 void wbl_guard_report(int64_t) {}
+bool wbt_armed_at(uint64_t, void** = nullptr, uint64_t* = nullptr) { return false; }
+void wbt_disarm_guest(uint64_t) {}
 #endif
 /// (pools_mu held) the pool's tables of pages, made the first time one of its runs could be put off. Every page starts as
 /// written by the CPU just now: nothing of the pool is put off before its syncs have had wbl_quiet_frames to show which
@@ -5899,6 +6240,8 @@ void wbl_tables(Pool& p) {
     p.wbl_cpu_frame.resize((size_t)pool_pages, wbl_frame_now);
     p.wbl_seen.resize((size_t)pool_pages, 0);
     p.wbl_streak.resize((size_t)pool_pages, 0);
+    p.wbl_own.resize((size_t)pool_pages, 0);   // (MEM1)
+    p.wbl_val.resize((size_t)pool_pages, 0);
 }
 std::vector<Pool*> wbl_flushing_pools;   // (pools with pages in this recording's flush)
 /// (pools_mu held) the pool's pages put off, as runs of offsets, and none put off any more. period > 1: only those of the
@@ -5914,6 +6257,10 @@ void wbl_pending_take(Pool& p, std::vector<std::pair<uint64_t, uint64_t>>& out, 
         std::vector<std::pair<uint64_t, uint64_t>>& out;
         size_t from;
         ~Disarm() {
+            if (wbt_on()) {   // (MEM1, RX_VK_WB_TOUCH: armed until the copy that takes them is done: wbt_armed, wbt_armed_release)
+                for (size_t i = from; i < out.size(); i++) wbt_armed.push_back({p.lo, p.hi, out[i].first, out[i].second, kWbtUnset});
+                return;
+            }
             if (wbl_guard_on())
                 for (size_t i = from; i < out.size(); i++) wbl_guard_disarm(p, out[i].first, out[i].second);
         }
@@ -5958,7 +6305,11 @@ void wbl_faults_drain() {
         if (wbl_fault_pages.empty()) return;
         got.swap(wbl_fault_pages);
     }
-    static const uint64_t region = wb_defer::region_bytes(getenv("RX_VK_WB_LAZY_REGION_KB"));
+    // (MEM1 round 3, RX_VK_WB_TOUCH: the unit taught shared around a touched page, RX_VK_WB_TOUCH_LEARN_KB (default the WB_LAZY region,
+    // 4096); the guard itself is a page)
+    static const uint64_t lazy_region = wb_defer::region_bytes(getenv("RX_VK_WB_LAZY_REGION_KB"));
+    static const uint64_t touch_region = getenv("RX_VK_WB_TOUCH_LEARN_KB") ? wb_defer::region_bytes(getenv("RX_VK_WB_TOUCH_LEARN_KB")) : lazy_region;
+    const uint64_t region = wbt_on() ? touch_region : lazy_region;
     uint64_t last = ~0ull;
     std::sort(got.begin(), got.end());
     for (const uint64_t pg : got) {   // (the region around each page, once)
@@ -5981,7 +6332,9 @@ void wbl_orphan_pool(Pool& p) {
         for (const auto& [lo, hi] : runs) {
             for (uint64_t a = lo; a < hi;) {
                 const uint64_t pg = a >> kPageShift, e = std::min(hi, (pg + 1) << kPageShift);
-                if (pg < p.wbl_gen.size() && page_gen(page0 + pg) != p.wbl_gen[pg]) {
+                // (MEM1, RX_VK_WB_TOUCH: a CPU write of an armed page faults and settles it first: a newer generation is the GPU's own
+                // stamp, and the page is copied)
+                if (!wbt_on() && pg < p.wbl_gen.size() && page_gen(page0 + pg) != p.wbl_gen[pg]) {
                     st_wbl_orphan_skipped++;
                 } else if (!wbl_orphans.empty() && wbl_orphans.back().p == &p && wbl_orphans.back().mirror == p.mirror &&
                            wbl_orphans.back().hi == a) {
@@ -6000,6 +6353,7 @@ void wbl_orphan_pool(Pool& p) {
     std::erase(wbl_flushing_pools, &p);
     p.wbl_pending.clear(), p.wbl_mixed.clear(), p.wbl_gen.clear(), p.wbl_cpu_frame.clear(), p.wbl_flushing.clear(), p.wbl_flush_words.clear();
     p.wbl_seen.clear(), p.wbl_streak.clear();
+    p.wbl_own.clear(), p.wbl_val.clear();   // (MEM1)
 }
 // (2026-11-13) What the release of a mirror holding left-out write-backs does with one left-out page (TICK-023): copy the mirror's
 // bytes back into guest memory only while they are still the newest bytes of a live pool's page.
@@ -6527,7 +6881,9 @@ void retire_pool(std::map<uint64_t, Pool>::iterator it) {
     if (inherit_watch_page() != ~0ull && (inherit_watch_page() << kPageShift) >= old->lo && (inherit_watch_page() << kPageShift) < old->hi)
         logf("vk: inherit watch: pool %#llx..%#llx retired (mirror state %d, synced gen %u, gen now %u)", (unsigned long long)old->lo,
              (unsigned long long)old->hi, (int)old->mstate, (unsigned)old->synced_gen, gen_now);
+    wbt_orphaning = true;   // (MEM1, RX_VK_WB_TOUCH: its pages put off copied whole, armed until that copy is done)
     shadow_free(*old);   // (its write-backs in this submission, if any, copied whole)
+    wbt_orphaning = false;
     guest_pages_set(old->lo, old->hi, 0);
     old->retired_value = std::max(old->last_value, rec_value_of());
     old->retired_seq = rec_epoch();
@@ -6990,6 +7346,14 @@ int64_t mirror_sync(Pool& p) {
                     page++;
                     continue;
                 }
+                // (MEM1, RX_VK_WB_TOUCH: a CPU write of the armed page would have faulted and settled it, so a newer generation is a GPU
+                // binding's stamp (a page it wrote that no write-back looked at since): the mirror keeps its words, the page stays put off)
+                if (wbt_on() && pi < p.wbl_gen.size()) {
+                    p.wbl_gen[pi] = pg;
+                    st_wbt_sync_dirty++;
+                    page++;
+                    continue;
+                }
                 p.wbl_pending[pi >> 6] &= ~(1ull << (pi & 63));
                 p.wbl_pending_n--;
                 if (wbl_guard_on()) wbl_guard_disarm(p, pi << kPageShift, (pi + 1) << kPageShift);
@@ -7000,7 +7364,13 @@ int64_t mirror_sync(Pool& p) {
         }
         if (dirty && !p.wbl_cpu_frame.empty()) {   // (WBL1: the CPU wrote this page: not put off for a while, wbl_put_off)
             const uint64_t pi = page - (p.lo >> kPageShift);
-            if (pi < p.wbl_cpu_frame.size()) p.wbl_cpu_frame[pi] = wbl_frame_now;
+            // (MEM1, RX_VK_WB_OWN_STAMP: unless the generation is the GPU's own stamp, as the last write-back saw it)
+            const uint32_t own = pi < p.wbl_own.size() ? p.wbl_own[pi] : 0;
+            if (pi < p.wbl_cpu_frame.size() && wb_touch::cpu_wrote(true, pg, own, wb_own_stamp_on()))
+                p.wbl_cpu_frame[pi] = wbl_frame_now;
+            if (own && pg == own) st_wbl_dirty_src[0]++;   // (MEM1 round 2: where the "CPU wrote it lately" comes from)
+            else if (const CapEntry ce = cap_entry(page); ce.gen && ce.gen == pg) st_wbl_dirty_src[1]++;
+            else st_wbl_dirty_src[2]++;
         }
         if (dirty && !sync_live() && !wbl_page) {   // (as a capture took it, if the page was not written since)
             const CapEntry e = cap_entry(page);
@@ -7908,6 +8278,7 @@ uint64_t gpu_pool_start(uint64_t gpu) {   // (EvilOOT) where it begins
     return p ? p->lo : 0;
 }
 
+uint64_t memory_pools_gen() { return pools_gen.load(std::memory_order_relaxed); }   // (RECRUN9, RX_VK_LFR_LAG)
 // (pools leaving, a mirror made, or the next submission: a remembered read binding is looked up again)
 uint64_t gpu_bind_stamp() {
     return pools_gen.load(std::memory_order_relaxed) ^ (rec_epoch() * 0x9E3779B97F4A7C15ull);
@@ -8084,6 +8455,7 @@ BufferRef gpu_buffer_bind_main(uint64_t gpu, uint64_t size, bool written) {
         if ((!mirror_on() || !mirror_upload || p->mstate == Pool::MIRROR_REFUSED || p->mstate == Pool::MIRROR_WANTED) &&
             p->buffer) {   // (RX_VK_NO_HOST_IMPORT: a pool without its import goes the locked way, to be imported again)
             if (p->lazy_held) st_lazy_direct.fetch_add(1, std::memory_order_relaxed);   // (a diagnostic: guest memory without the GPU writes left in the mirror)
+            if (p->wbl_pending_n && wbt_switch()) st_wbt_direct.fetch_add(1, std::memory_order_relaxed);   // (MEM1: the same for pages put off)
             if (mirror_on()) st_direct_fast.fetch_add(1, std::memory_order_relaxed), st_direct_fast_bytes.fetch_add((int64_t)size, std::memory_order_relaxed);
             return remember({p->buffer, off, size, 0});
         }
@@ -8115,6 +8487,7 @@ BufferRef gpu_buffer_bind_main(uint64_t gpu, uint64_t size, bool written) {
         if (p->never_imported && !p->memory) st_pm_why[!mirror_upload ? 0 : 1]++;   // (RX_VK_POOL_MIRROR: why imported)
         if (!p->memory && !import_again(*p, kAgainBind)) return {};   // (RX_VK_NO_HOST_IMPORT)
         if (p->lazy_held) st_lazy_direct.fetch_add(1, std::memory_order_relaxed);
+        if (p->wbl_pending_n && wbt_switch()) st_wbt_direct.fetch_add(1, std::memory_order_relaxed);   // (MEM1)
         if (mirror_on()) { auto& e = direct_by_pool[p->lo]; e.first++, e.second = mirror_upload ? (int)p->mstate : 9; direct_bytes_by_pool[p->lo] += size; }
         return remember({p->buffer, off, size, 0});
     }
@@ -8195,6 +8568,7 @@ BufferRef gpu_buffer_bind_main(uint64_t gpu, uint64_t size, bool written) {
             lists().writebacks.push_back({p, off, std::min(off + size, p->hi - p->lo), tl_bind_guess && wb_guess_checked_on()});
         diff_gpu_wrote(p->lo + off, std::min(off + size, p->hi - p->lo) - off);   // (TICK-048)
         rb_hazard_locked(p->lo + off, p->lo + std::min(off + size, p->hi - p->lo));   // (memory_rb_refresh)
+        if (rbring_lfr_lag() && p->mirror) rbring_lfr_stage_bind(guest, size, p->mirror, off, lists().rb);   // (RECRUN9, RX_VK_LFR_LAG: its write-back stays)
     }
     return remember({p->mirror, off, size, 0});
 }
@@ -8656,7 +9030,9 @@ void mirror_free(Pool& p) {
     dead_mirrors.push_back({p.mirror, p.mirror_alloc, std::max(rec_value_of(), p.last_value)});
     {   // (WBL1: its pages put off are copied from this mirror at the next recording's end: destroyed only after that)
         const int64_t orphans_before = st_wbl_orphan_runs;
+        wbt_orphaning = true;   // (MEM1)
         shadow_free(p);
+        wbt_orphaning = false;
         if (st_wbl_orphan_runs != orphans_before) dead_mirrors.back().value = kWblHold;
     }
     p.mirror = VK_NULL_HANDLE, p.mirror_alloc = nullptr;
@@ -8704,6 +9080,9 @@ void mirrors_give_back(uint64_t want_bytes) {   // (pools_mu held)
     const uint64_t want_own = want_bytes;   // (TICK-057: what the mirrors' own budget needs, without the VRAM rule)
     if (vram_tight) want_bytes = std::max(want_bytes, mirror_budget());
     std::vector<Pool*> idle;
+    if (wbt_on())   // (MEM1, RX_VK_WB_TOUCH: an idle pool's pages put off are drained at the next present, so that its mirror may go)
+        for (auto& [lo, p] : imported)
+            if (p.mstate == Pool::MIRROR_ON && p.wbl_pending_n && !p.wbt_drain && rec_epoch() - p.synced_epoch > kIdleEpochs) p.wbt_drain = true;
     for (auto& [lo, p] : imported)
         if (p.mstate == Pool::MIRROR_ON && !p.lazy_held && !p.wbl_pending_n && rec_epoch() - p.synced_epoch > kIdleEpochs && p.last_value <= mem_completed &&
             !(p.never_imported && !p.memory))   // (RX_VK_POOL_MIRROR: its mirror is all the GPU has of it)
@@ -9223,6 +9602,7 @@ void memory_begin_submission() {
     AccumTimer acc_timer_(st_acc_begin_ns);
     st_acc_calls++;
     reap_mirrors();
+    if (wbt_on() && !wbt_armed.empty()) wbt_armed_release(mem_completed, 0, 0);   // (MEM1: pages whose copy is done given back)
     if (pool_finalize_on()) finalize_retire();
     accum_sweep();
     retire_stress();
@@ -9579,7 +9959,8 @@ bool wb_diff_on() {
     return on;
 }
 void shadow_free(Pool& p) {   // (pools_mu held: destroyed once the submissions so far are done)
-    if (p.wbl_pending_n || !p.wbl_pending.empty()) wbl_orphan_pool(p);   // (WBL1: its pages put off are copied whole at the next write-back)
+    // (MEM1, RX_VK_WB_TOUCH: the pages put off wait in the mirror whatever the shadow does; only its mirror or its pool going takes them)
+    if ((p.wbl_pending_n || !p.wbl_pending.empty()) && (!wbt_on() || wbt_orphaning)) wbl_orphan_pool(p);   // (WBL1: its pages put off are copied whole at the next write-back)
     if (!p.shadow) return;
     dead_shadows.push_back({p.shadow, p.shadow_alloc, std::max(rec_value_of(), p.last_value)});
     shadow_bytes -= p.hi - p.lo;
@@ -9987,6 +10368,20 @@ namespace {   // (with wbl_sync_flush's declaration before mirror_sync)
 /// first read of a page not read before sees guest memory as it is (counted); ProjectReLink's version leaves it at that
 void wbl_note_read(uint64_t guest, uint64_t size) {
     if (!size || !wbl_on()) return;
+    if (wbt_on()) {   // (MEM1, RX_VK_WB_TOUCH: the pages are learned as read (never put off again); those put off now stay so: the read
+        // that follows faults and is settled exactly. A texture's GPU upload is settled by memory_wb_texture)
+        const uint64_t end = guest + size;
+        auto it = imported.upper_bound(guest);
+        if (it != imported.begin()) --it;
+        for (; it != imported.end() && it->second.lo < end; ++it) {
+            Pool& p = it->second;
+            if (p.hi <= guest || p.wbl_mixed.empty()) continue;
+            const uint64_t a = std::max(guest, p.lo), b = std::min(end, p.hi);
+            for (uint64_t pi = (a - p.lo) >> kPageShift; pi <= (b - 1 - p.lo) >> kPageShift && (pi >> 6) < p.wbl_mixed.size(); pi++)
+                p.wbl_mixed[pi >> 6] |= 1ull << (pi & 63);
+        }
+        return;
+    }
     const uint64_t end = guest + size;
     auto it = imported.upper_bound(guest);
     if (it != imported.begin()) --it;
@@ -10012,10 +10407,25 @@ void wbl_note_read(uint64_t guest, uint64_t size) {
 }
 /// (pools_mu held) The runs of p this submission wrote, less the whole pages that can wait for the frame's flush: those are
 /// noted in p.wbl_pending and left out
+/// (MEM1) a write mark of the CPU in [guest, guest + size) since the last collection (the host's peek: reads only): 1 one, 0 none,
+/// -1 the host cannot tell (then nothing is put off by RX_VK_WB_TOUCH)
+int rx_cpu_marked_fn(uint64_t guest, uint64_t size) {
+    if (!host->collect_peek_in) return -1;
+    const uint64_t r[1][2] = {{guest, guest + size}};
+    return host->collect_peek_in(r, 1) ? 1 : 0;
+}
 void wbl_put_off(Pool& p, std::vector<VkBufferCopy>& runs) {
+    const bool touch = wbt_on();   // (MEM1, RX_VK_WB_TOUCH)
+    if (touch && (p.wbt_promoted || !p.memory || !p.buffer)) return;   // (promoted: at the submission's end again; no import: nothing to copy into)
+    static thread_local std::vector<std::pair<uint64_t, uint64_t>> touch_new;   // (MEM1: the pages newly put off, as page runs)
+    touch_new.clear();
     static const uint64_t min_run = wb_defer::min_run_bytes(getenv("RX_VK_WB_LAZY_MIN_KB"));
     const uint64_t pool_n = p.hi - p.lo, pool_pages = (pool_n + 4095) >> kPageShift, page0 = p.lo >> kPageShift;
-    const uint32_t quiet = wbl_quiet_frames();
+    // (MEM1 round 3, RX_VK_WB_TOUCH: the quiet rule as WB_LAZY has it (RX_VK_WB_LAZY_QUIET, 120): round 2 without it put off the pages the
+    // CPU writes too, and their faults taught 4 MB regions as shared: 25.7-29.8 MB a frame written back against 18.9 with it.
+    // RX_VK_WB_TOUCH_QUIET=<frames>: the touch's own (0: none, round 2's mode))
+    static const uint32_t touch_quiet = getenv("RX_VK_WB_TOUCH_QUIET") ? (uint32_t)std::max(0, atoi(getenv("RX_VK_WB_TOUCH_QUIET"))) : wbl_quiet_frames();
+    const uint32_t quiet = touch ? touch_quiet : wbl_quiet_frames();
     static const uint32_t hot_need = wb_defer::hot_frames(getenv("RX_VK_WB_LAZY_HOT"));
     static thread_local std::vector<VkBufferCopy> out;
     out.clear();
@@ -10023,7 +10433,13 @@ void wbl_put_off(Pool& p, std::vector<VkBufferCopy>& runs) {
     for (const VkBufferCopy& r : runs) {
         const uint64_t lo = r.dstOffset, hi = r.dstOffset + r.size;
         const uint64_t first = (lo + 4095) >> kPageShift, last = std::min(hi >> kPageShift, pool_pages);   // (its whole pages)
-        if (!wb_defer::run_eligible(r.dstOffset, r.size, min_run, first, last, false) || replay_tex_storage_in(p.lo + lo, r.size)) {
+        if (!wb_defer::run_eligible(r.dstOffset, r.size, min_run, first, last, false)) {
+            st_wbl_why[0] += (int64_t)r.size;
+            out.push_back(r);
+            continue;
+        }
+        if (replay_tex_storage_in(p.lo + lo, r.size)) {
+            st_wbl_why[1] += (int64_t)r.size;
             out.push_back(r);
             continue;
         }
@@ -10032,7 +10448,8 @@ void wbl_put_off(Pool& p, std::vector<VkBufferCopy>& runs) {
         uint64_t arm_lo = 0, arm_hi = 0;   // (RX_VK_WB_GUARD: the pages newly put off, a run at a time)
         for (uint64_t pg = first; pg < last; pg++) {
             const uint64_t bit = 1ull << (pg & 63), a = pg << kPageShift;
-            const bool known = (pg >> 6) < p.shadow_known.size() && (p.shadow_known[pg >> 6] & bit);
+            const bool known = wb_touch::page_known(touch, (pg >> 6) < p.shadow_known.size() && (p.shadow_known[pg >> 6] & bit));
+            if (wb_own_stamp_on()) p.wbl_own[pg] = page_gen(page0 + pg);   // (MEM1: the GPU's own stamp, as this write-back sees it)
             const bool mixed = (p.wbl_mixed[pg >> 6] & bit) != 0;
             const bool flushing = (p.wbl_flushing[pg >> 6] & bit) != 0;   // (its turn in the flush is this recording: written back now)
             const bool read = !rb_pages.empty() && rb_pages.count((uint32_t)(page0 + pg)) != 0;
@@ -10042,8 +10459,12 @@ void wbl_put_off(Pool& p, std::vector<VkBufferCopy>& runs) {
                 p.wbl_streak[pg] = p.wbl_seen[pg] + 1 == wbl_frame_now ? (uint8_t)std::min<unsigned>(255u, p.wbl_streak[pg] + 1u) : 1;
                 p.wbl_seen[pg] = wbl_frame_now;
             }
-            if (!wb_defer::hot_enough(p.wbl_streak[pg], hot_need)) continue;
+            if (!wb_defer::hot_enough(p.wbl_streak[pg], hot_need)) {
+                st_wbl_why[2]++;
+                continue;
+            }
             if (!wb_defer::page_may_wait(known, mixed, read, flushing, age, quiet)) {
+                st_wbl_why[!known ? 3 : mixed ? 4 : read ? 5 : flushing ? 6 : 7]++;
                 // (a page the CPU wrote lately is one it may read as well: OoT's f_80361c80 reads the counters the GPU left at the
                 // head of 18 buffers of the 144 MB pool and clears them, every frame (ProjectReLink's guard, hs1040). Such a page is
                 // written back at once; a pool's pages all start that way: wbl_tables)
@@ -10055,7 +10476,11 @@ void wbl_put_off(Pool& p, std::vector<VkBufferCopy>& runs) {
             if (!(p.wbl_pending[pg >> 6] & bit)) {
                 p.wbl_pending[pg >> 6] |= bit;
                 if (!p.wbl_pending_n++) wbl_pending_pools.push_back(&p);
-                if (wbl_guard_on()) {
+                if (touch) {   // (MEM1: armed after the loop; a page that cannot be armed is written back now)
+                    wbt_maybe.store(true, std::memory_order_release);
+                    if (!touch_new.empty() && touch_new.back().second == pg) touch_new.back().second = pg + 1;
+                    else touch_new.push_back({pg, pg + 1});
+                } else if (wbl_guard_on()) {
                     if (arm_hi != pg) {
                         wbl_guard_arm(p, arm_lo, arm_hi);
                         arm_lo = pg;
@@ -10064,11 +10489,53 @@ void wbl_put_off(Pool& p, std::vector<VkBufferCopy>& runs) {
                 }
             }
             p.wbl_gen[pg] = page_gen(page0 + pg);
+            p.wbl_val[pg] = rec_value_of();   // (MEM1: the recording whose write it is)
             st_wbl_put_off++;
             any = true;
         }
         if (arm_hi > arm_lo) wbl_guard_arm(p, arm_lo, arm_hi);
         if (hi > kept_from) out.push_back({kept_from, kept_from, hi - kept_from});
+    }
+    if (touch && !touch_new.empty()) {
+        // (MEM1, RX_VK_WB_TOUCH) no page waits unguarded: a run the guard refuses (large pages, a refused VirtualProtect, the 32 guard
+        // pools taken) is written back now; and after arming, a page with a CPU write not accounted for (a capture's newer stamp, or a
+        // write mark since the last scan) is given back and written back now, so that its later copy cannot go over the CPU's words
+        auto unput = [&](uint64_t pg) {
+            const uint64_t bit = 1ull << (pg & 63);
+            if (!(p.wbl_pending[pg >> 6] & bit)) return;
+            p.wbl_pending[pg >> 6] &= ~bit;
+            p.wbl_pending_n--;
+            st_wbl_put_off--;
+            const uint64_t a = pg << kPageShift;
+            out.push_back({a, a, std::min<uint64_t>(4096, pool_n - a)});
+        };
+        bool back = false;
+        for (const auto& [f, l] : touch_new) {
+            if (!wbl_guard_arm(p, f, l)) {
+                for (uint64_t pg = f; pg < l; pg++) unput(pg);
+                st_wbt_arm_fail += (int64_t)(l - f), back = true;
+                continue;
+            }
+            for (uint64_t pg = f; pg < l; pg++) {
+                const int marked = rx_cpu_marked_fn((page0 + pg) << kPageShift, 4096);
+                if (wb_touch::keep_after_arm(page_gen(page0 + pg), p.wbl_gen[pg], marked)) continue;
+                wbl_guard_disarm(p, pg << kPageShift, (pg + 1) << kPageShift);
+                unput(pg);
+                st_wbt_marked++, back = true;
+            }
+        }
+        if (back) {   // (the runs in order, the touching ones joined)
+            std::sort(out.begin(), out.end(), [](const VkBufferCopy& a, const VkBufferCopy& b) { return a.srcOffset < b.srcOffset; });
+            size_t k = 0;
+            for (size_t i = 0; i < out.size(); i++) {
+                if (k && out[k - 1].srcOffset + out[k - 1].size >= out[i].srcOffset) {
+                    out[k - 1].size = std::max(out[k - 1].size, out[i].srcOffset + out[i].size - out[k - 1].srcOffset);
+                } else {
+                    out[k++] = out[i];
+                }
+            }
+            out.resize(k);
+        }
     }
     if (any) runs.assign(out.begin(), out.end());
 }
@@ -10137,8 +10604,52 @@ bool memory_wb_pending() {
              "without its shadow (%lld pages the CPU wrote since stayed), %lld not written back before a sync",
              st_wbl_put_off / 600.0, st_wbl_flushed / 600.0, st_wbl_at_sync / 600.0, st_wbl_at_read / 600.0, st_wbl_cpu_recent / 600.0,
              (long long)st_wbl_orphaned, (long long)st_wbl_orphan_skipped, (long long)st_wbl_no_table);
+        logf("vk:   not put off, a frame (MEM1): runs not eligible %.2f MB, texture storage in the run %.2f MB; pages: not written in enough "
+             "frames %.1f, unknown to the shadow %.1f, shared %.1f, read back %.1f, in the flush %.1f, the CPU wrote them lately %.1f; a "
+             "sync's dirty pages of such pools: the GPU's own stamp %.1f, taken by a capture (the CPU's) %.1f, another stamp %.1f",
+             st_wbl_why[0] / 600.0 / 1048576.0, st_wbl_why[1] / 600.0 / 1048576.0, st_wbl_why[2] / 600.0, st_wbl_why[3] / 600.0,
+             st_wbl_why[4] / 600.0, st_wbl_why[5] / 600.0, st_wbl_why[6] / 600.0, st_wbl_why[7] / 600.0, st_wbl_dirty_src[0] / 600.0,
+             st_wbl_dirty_src[1] / 600.0, st_wbl_dirty_src[2] / 600.0);
+        for (int64_t& k : st_wbl_why) k = 0;
+        for (int64_t& k : st_wbl_dirty_src) k = 0;
         st_wbl_put_off = st_wbl_flushed = st_wbl_at_sync = st_wbl_at_read = st_wbl_cpu_recent = 0;
         if (wbl_guard_on()) wbl_guard_report(600);   // (the pages armed, and the reads and writes that found them armed)
+        if (wbt_on()) {
+            uint64_t pending = 0;
+            for (const Pool* q : wbl_pending_pools) pending += q->wbl_pending_n;
+            logf("vk: write-back touch (RX_VK_WB_TOUCH, 600 frames): %llu pages waiting now; faults %lld (%.1f a frame), pages settled %lld, "
+                 "touches stepped over a page kept (its write not sent) %lld of them writes %lld, STALE touches %lld of them writes %lld (the bar is 0), GPU binds of "
+                 "guest memory in pools with pages waiting %lld (the bar is 0), %.2f ms of faults a frame; "
+                 "not armed %lld, given back for a CPU mark %lld, GPU stamps on waiting pages %lld, healed %lld; pools promoted %lld, "
+                 "drained %lld", (unsigned long long)pending, (long long)st_wbt_faults.load(), st_wbt_faults.load() / 600.0,
+                 (long long)st_wbt_settled.load(), (long long)st_wbt_kept.load(), (long long)st_wbt_kept_w.load(), (long long)st_wbt_stale.load(),
+                 (long long)st_wbt_stale_w.load(), (long long)st_wbt_direct.load(), st_wbt_wait_us.load() / 600.0 / 1000.0, (long long)st_wbt_arm_fail, (long long)st_wbt_marked, (long long)st_wbt_sync_dirty,
+                 (long long)st_wbt_heal.load(), (long long)st_wbt_promoted, (long long)st_wbt_drained);
+            st_wbt_faults = 0, st_wbt_settled = 0, st_wbt_kept = 0, st_wbt_wait_us = 0;
+            st_wbt_arm_fail = st_wbt_marked = st_wbt_sync_dirty = 0;
+        }
+    }
+    if (wbt_on()) {   // (MEM1, RX_VK_WB_TOUCH: no flush by period; the promoted pools and the ones to drain, whole, in this recording)
+#ifdef _WIN32
+        const int ng = wbl_guard_n.load(std::memory_order_acquire);
+        for (int i = 0; i < ng; i++) {
+            WbGuardPool& gp = wbl_guard_pools[i];
+            if (!gp.promote.exchange(false)) continue;
+            const uint64_t glo = gp.lo.load(), ghi = gp.hi.load();
+            auto promote = [&](Pool& q) {
+                if (q.lo != glo || q.hi != ghi || q.wbt_promoted) return;
+                q.wbt_promoted = q.wbt_drain = true;
+                st_wbt_promoted++;
+                logf("vk: write-back touch: pool %#llx (%llu MB) promoted back to the write-back at the submission's end: more than %u faults "
+                     "in %u frames (RX_VK_WB_TOUCH_PROMOTE)", (unsigned long long)q.lo, (unsigned long long)((q.hi - q.lo) >> 20),
+                     wb_touch::promote_limit(getenv("RX_VK_WB_TOUCH_PROMOTE")), wb_touch::window_frames(getenv("RX_VK_WB_TOUCH_WINDOW")));
+            };
+            if (auto it = imported.find(glo); it != imported.end()) promote(it->second);
+        }
+#endif
+        for (const Pool* q : wbl_pending_pools)
+            if (q->wbl_pending_n && q->wbt_drain) return true;
+        return false;
     }
     const uint64_t period = wbl_period(), phase = wbl_frame_now % period;
     // (RX_VK_WB_LAZY_OWN=1: all of them every n-th frame, in a recording of their own)
@@ -10161,11 +10672,21 @@ void memory_wb_flush_queue() {
     static thread_local std::vector<std::pair<uint64_t, uint64_t>> runs;
     static thread_local std::vector<Pool*> keep;
     keep.clear();
-    const uint64_t period = wbl_flush_own() ? 1 : wbl_period(), phase = wbl_frame_now % period;
+    const bool touch = wbt_on();   // (MEM1, RX_VK_WB_TOUCH: the pools to drain only, whole)
+    const uint64_t period = touch ? 1 : wbl_flush_own() ? 1 : wbl_period(), phase = touch ? 0 : wbl_frame_now % period;
     for (Pool* p : wbl_pending_pools) {
         if (!p->wbl_pending_n || std::find(keep.begin(), keep.end(), p) != keep.end()) continue;
+        if (touch && !p->wbt_drain) {
+            keep.push_back(p);
+            continue;
+        }
         runs.clear();
         wbl_pending_take(*p, runs, period, phase, !wbl_flush_own());
+        if (touch) {
+            p->wbt_drain = false, st_wbt_drained++;
+            for (WbtArmed& a : wbt_armed)
+                if (a.value == kWbtUnset && a.pool_lo == p->lo) a.value = rec_value_of();   // (armed until this recording is done)
+        }
         if (p->wbl_pending_n) keep.push_back(p);
         if (!p->mirror || !p->buffer || p->mstate != Pool::MIRROR_ON) continue;   // (its mirror went: nothing to write back from)
         uint32_t g = 0;
@@ -10195,8 +10716,12 @@ bool memory_wb_flush_own() {
 }
 void memory_wb_texture(uint64_t gpu, uint64_t size) {
     if (!size || !wbl_on()) return;
-    std::lock_guard lk(pools_mu);
-    wbl_note_read(gpu, size);
+    {
+        std::lock_guard lk(pools_mu);
+        wbl_note_read(gpu, size);
+    }
+    // (MEM1, RX_VK_WB_TOUCH: the texture's GPU upload reads the import, which no fault guards: its pages put off are copied in first)
+    if (wbt_on() && !pools_mu.mine()) wbt_settle(gpu, size, ~0ull);
 }
 namespace {
 /// (pools_mu held; a recording's end) The orphans' copies, whole pages from the mirrors the pools had into the guest memory buffers
@@ -10220,6 +10745,8 @@ void wbl_orphans_record(VkCommandBuffer cmd) {
     wbl_orphans.clear();
     for (DeadMirror& d : dead_mirrors)
         if (d.value == kWblHold) d.value = rec_value_of();
+    for (WbtArmed& a : wbt_armed)   // (MEM1: the pages these copies take are given back once this recording is done)
+        if (a.value == kWbtUnset) a.value = rec_value_of();
 }
 }   // namespace
 
@@ -10643,7 +11170,8 @@ void end_submission_impl(VkCommandBuffer cmd, MemSub& sub) {
             uint64_t run_bytes = 0;
             for (const VkBufferCopy& r : runs) run_bytes += r.size;
             if (diff && !p->shadow && run_bytes >= (256u << 10)) shadow_make(*p);   // (a pool whose write-back is worth one, as VRAM allows)
-            if (diff && p->shadow && p->address && p->mirror && !wbl_no_defer && p->mstate == Pool::MIRROR_ON && wbl_on()) {
+            // (MEM1, RX_VK_WB_TOUCH: no shadow needed, the pages wait in the mirror and are copied whole into the import when touched)
+            if (((diff && p->shadow && p->address) || wbt_on()) && p->mirror && !wbl_no_defer && p->mstate == Pool::MIRROR_ON && wbl_on()) {
                 // (WBL1, RX_VK_WB_LAZY) the whole pages that can wait for the frame's flush are left out of the runs
                 wbl_put_off(*p, runs);
                 run_bytes = 0;
@@ -11402,6 +11930,214 @@ static int64_t wbl_settle_impl(uint64_t guest, uint64_t size, bool try_only) {
 }
 int64_t memory_wbl_settle(uint64_t guest, uint64_t size) { return wbl_settle_impl(guest, size, false); }
 int64_t memory_wbl_settle_try(uint64_t guest, uint64_t size) { return wbl_settle_impl(guest, size, true); }
+// ---- (MEM1, RX_VK_WB_TOUCH) the exact settle: a touched region's pages put off copied from their mirrors into the pools' imports ----
+// On the GPU, by a command buffer of its own submitted after everything submitted before (held submits sent first), waited for with a
+// fence of its own; the pages are given back (accessible) only then, so no thread sees them between the copy and guest memory having it.
+// A page whose writing recording was not done on the GPU when the copy was (its value past the timeline's) stays put off and armed. Pages
+// already taken by a copy recorded elsewhere (a drain, a mirror or a pool going: wbt_armed) are given back once that copy is done, waited
+// for here as long as the locks' wait allows. The locks are waited for at most RX_VK_WB_TOUCH_WAIT_MS each, and pools_mu never on the
+// thread that holds it: past that, -1 (the touch then sees guest memory as it is: a stale touch, counted). fault_g: the page whose state
+// is returned (1 given back, 0 still armed); ~0: none (1 when done)
+namespace {
+template <class M> bool wbt_lock_within(M& m, uint32_t ms) {
+    if (m.try_lock()) return true;
+    const auto t0 = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(ms)) {
+        SwitchToThread();
+        if (m.try_lock()) return true;
+    }
+    return false;
+}
+/// (pools_mu held) the pool p points at, if it is still one (live or retired)
+bool wbt_pool_alive(const Pool* p) {
+    if (auto it = imported.find(p->lo); it != imported.end() && &it->second == p) return true;
+    for (auto& nh : retired_pools)
+        if (&nh.mapped() == p) return true;
+    return false;
+}
+/// (pools_mu held) is the guest page put off in any pool (live or retired)
+bool wbt_page_pending(uint64_t g) {
+    auto test = [g](const Pool& q) {
+        if (g < q.lo || g >= q.hi || !q.wbl_pending_n) return false;
+        const uint64_t pi = (g - q.lo) >> kPageShift;
+        return (pi >> 6) < q.wbl_pending.size() && (q.wbl_pending[pi >> 6] >> (pi & 63) & 1);
+    };
+    auto it = imported.upper_bound(g);
+    if (it != imported.begin() && test(std::prev(it)->second)) return true;
+    for (auto& nh : retired_pools)
+        if (test(nh.mapped())) return true;
+    return false;
+}
+/// (pools_mu held) the armed entries done by `reached` within [lo, hi) (all of them: hi 0) given back, page by page, unless put off again
+void wbt_armed_release(uint64_t reached, uint64_t lo, uint64_t hi) {
+    for (size_t i = 0; i < wbt_armed.size();) {
+        const WbtArmed a = wbt_armed[i];
+        const uint64_t glo = a.pool_lo + a.lo, ghi = a.pool_lo + a.hi;
+        if (a.value == kWbtUnset || a.value > reached || (hi && (ghi <= lo || glo >= hi))) {
+            i++;
+            continue;
+        }
+        for (uint64_t g = glo & ~4095ull; g < ghi; g += 4096)
+            if (!wbt_page_pending(g)) wbt_disarm_guest(g);
+        wbt_armed[i] = wbt_armed.back();
+        wbt_armed.pop_back();
+    }
+}
+}   // namespace
+namespace {
+int wbt_settle(uint64_t guest, uint64_t size, uint64_t fault_g) {
+    static const uint32_t ms = wb_touch::wait_ms(getenv("RX_VK_WB_TOUCH_WAIT_MS"));
+    if (!size || guest >= (1ull << 40)) return fault_g == ~0ull ? 1 : 0;
+    struct Page { Pool* p; uint64_t pi, val; };
+    struct Piece { VkBuffer mirror, buffer; uint64_t off, n; };
+    static thread_local std::vector<Page> pages;
+    static thread_local std::vector<Piece> pieces;
+    static std::mutex one;   // (its command buffer and fence)
+    static VkCommandPool cpool = VK_NULL_HANDLE;
+    static VkCommandBuffer cmd = VK_NULL_HANDLE;
+    static VkFence fence = VK_NULL_HANDLE;
+    pages.clear(), pieces.clear();
+    // (nothing put off nor armed anywhere yet: nothing to do; a texture's creation asks this every time)
+    if (!wbt_maybe.load(std::memory_order_acquire)) return fault_g == ~0ull ? 1 : wbt_armed_at(fault_g) ? -1 : 1;
+    const uint64_t end = guest + size;
+    std::unique_lock<std::mutex> lk_one(one, std::defer_lock);
+    if (!wbt_lock_within(lk_one, ms * 8)) return -1;   // (another touch's settle: its GPU wait, behind a frame's work)
+    if (pools_mu.mine() || !wbt_lock_within(pools_mu, ms)) return -1;
+    uint64_t wait_value = 0, sent = 0;
+    bool unset = false, recorded = false;
+    {
+        std::unique_lock<SrwMutex> lk(pools_mu, std::adopt_lock);
+        auto scan = [&](Pool& p) {
+            if (p.hi <= guest || p.lo >= end || !p.wbl_pending_n || p.wbl_val.empty()) return;
+            if (!p.mirror || !p.buffer || p.mstate != Pool::MIRROR_ON) return;
+            const uint64_t a = std::max(guest, p.lo), b = std::min(end, p.hi);
+            for (uint64_t pi = (a - p.lo) >> kPageShift; pi <= (b - 1 - p.lo) >> kPageShift && (pi >> 6) < p.wbl_pending.size(); pi++) {
+                if (!(p.wbl_pending[pi >> 6] >> (pi & 63) & 1)) continue;
+                pages.push_back({&p, pi, p.wbl_val[pi]});
+                const uint64_t off = pi << kPageShift, n = std::min<uint64_t>(4096, p.hi - p.lo - off);
+                if (!pieces.empty() && pieces.back().mirror == p.mirror && pieces.back().off + pieces.back().n == off) pieces.back().n += n;
+                else pieces.push_back({p.mirror, p.buffer, off, n});
+            }
+        };
+        {
+            auto it = imported.upper_bound(guest);
+            if (it != imported.begin()) --it;
+            for (; it != imported.end() && it->second.lo < end; ++it) scan(it->second);
+            for (auto& nh : retired_pools) scan(nh.mapped());
+        }
+        for (const WbtArmed& a : wbt_armed)   // (taken by a copy recorded elsewhere: wait for it)
+            if (a.pool_lo + a.lo < end && a.pool_lo + a.hi > guest) {
+                if (a.value == kWbtUnset) unset = true;
+                else wait_value = std::max(wait_value, a.value);
+            }
+        if (!pieces.empty()) {
+            if (!cpool) {
+                VkCommandPoolCreateInfo ci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+                ci.queueFamilyIndex = dev.queue_family;
+                ci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+                if (vkCreateCommandPool(dev.device, &ci, nullptr, &cpool) != VK_SUCCESS) return cpool = VK_NULL_HANDLE, -1;
+                VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+                ai.commandPool = cpool, ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, ai.commandBufferCount = 1;
+                VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+                if (vkAllocateCommandBuffers(dev.device, &ai, &cmd) != VK_SUCCESS || vkCreateFence(dev.device, &fi, nullptr, &fence) != VK_SUCCESS)
+                    return -1;
+            }
+            vkResetCommandPool(dev.device, cpool, 0);
+            VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            if (vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) return -1;
+            VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};   // (after every write submitted before)
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            mb.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+            mb.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+            vkCmdPipelineBarrier2(cmd, &di);
+            for (const Piece& pc : pieces) {
+                const VkBufferCopy r{pc.off, pc.off, pc.n};
+                vkCmdCopyBuffer(cmd, pc.mirror, pc.buffer, 1, &r);
+            }
+            VkMemoryBarrier2 hb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};   // (the import's words visible to the CPU)
+            hb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+            hb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            hb.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+            hb.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT | VK_ACCESS_2_HOST_WRITE_BIT;
+            VkDependencyInfo hd{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            hd.memoryBarrierCount = 1, hd.pMemoryBarriers = &hb;
+            vkCmdPipelineBarrier2(cmd, &hd);
+            recorded = vkEndCommandBuffer(cmd) == VK_SUCCESS;
+            if (!recorded) return -1;
+            mirror_reads.fetch_add(1);   // (no mirror is destroyed under the copy: reap_mirrors waits)
+        }
+    }
+    if (recorded) {
+        bool done = false;
+        VkCommandBufferSubmitInfo cb{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
+        cb.commandBuffer = cmd;
+        VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
+        si.commandBufferInfoCount = 1, si.pCommandBufferInfos = &cb;
+        vkResetFences(dev.device, 1, &fence);
+        {
+            // (a pending late fix waited for outside the lock, as every submit does; not on a touch: the faulting thread may be the one the
+            // fix waits for, and the flush below applies the fixes whose value is reached)
+            if (fault_g == ~0ull) late_fix_wait_unlocked();
+            std::unique_lock<std::mutex> qk(dev.present_mu, std::defer_lock);   // (one queue: submits and presents take turns)
+            if (wbt_lock_within(qk, ms)) {
+                queue_flush_locked();
+                sent = vk_timeline_signal_sent();   // (every recording up to it is in the queue ahead of this copy)
+                done = vkQueueSubmit2(dev.queue, 1, &si, fence) == VK_SUCCESS;
+            }
+        }
+        done = done && vkWaitForFences(dev.device, 1, &fence, VK_TRUE, 5000000000ull) == VK_SUCCESS;
+        mirror_reads.fetch_sub(1);
+        if (!done) return -1;
+    }
+    uint64_t reached = vk_timeline_reached();
+    if (wait_value && reached < wait_value) {   // (a copy recorded elsewhere: its recording's turn)
+        const auto t0 = std::chrono::steady_clock::now();
+        while (reached < wait_value && std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(ms)) {
+            SwitchToThread();
+            reached = vk_timeline_reached();
+        }
+    }
+    if (!wbt_lock_within(pools_mu, ms)) return -1;
+    std::unique_lock<SrwMutex> lk(pools_mu, std::adopt_lock);
+    bool fault_kept = false;   // (the touched page's write was not in the queue ahead of the copy: the only "kept")
+    for (const Page& pg : pages) {
+        Pool& p = *pg.p;
+        if (!wbt_pool_alive(&p) || (pg.pi >> 6) >= p.wbl_pending.size()) continue;
+        const uint64_t bit = 1ull << (pg.pi & 63);
+        // (put off again by a newer write since, or that write's recording not in the queue ahead of the copy (the signal sent when it was
+        // submitted, not the timeline read after: a writer sent after the copy may be done by then): stays put off, armed)
+        if (!(p.wbl_pending[pg.pi >> 6] & bit) || p.wbl_val[pg.pi] != pg.val) continue;
+        if (!wb_touch::settled(pg.val, sent)) {
+            if (fault_g != ~0ull && p.lo + (pg.pi << kPageShift) == (fault_g & ~4095ull)) fault_kept = true;
+            continue;
+        }
+        p.wbl_pending[pg.pi >> 6] &= ~bit;
+        p.wbl_pending_n--;
+        // (MEM1 round 3: not taught shared here: the region copied is the settle's, the touched page's learn unit is wbl_faults_drain's)
+        shadow_forget(p, pg.pi << kPageShift, 4096);   // (guest memory took the page whole: the shadow reads it again)
+        wbl_guard_disarm(p, pg.pi << kPageShift, (pg.pi + 1) << kPageShift);
+        st_wbt_settled++;
+    }
+    wbt_armed_release(reached, guest, end);
+    if (fault_g == ~0ull) return 1;
+    if (!wbt_armed_at(fault_g)) return 1;
+    // (armed, and no pool has it put off nor a copy taking it: nothing to wait for, given back (counted, the bar is 0))
+    if (!unset && !wbt_page_pending(fault_g)) {
+        bool covered = false;
+        for (const WbtArmed& a : wbt_armed) covered |= a.pool_lo + a.lo <= fault_g && a.pool_lo + a.hi > fault_g;
+        if (!covered) {
+            wbt_disarm_guest(fault_g);
+            st_wbt_heal++;
+            return 1;
+        }
+    }
+    return fault_kept ? 0 : -1;   // (anything else still armed: a copy not done in time, or a pool the scan could not copy from: stale)
+}
+}   // namespace
 // ---- (RX_VK_POOL_MIRROR_CHECK=1) the never-imported mirrors compared with guest memory ----
 // Every 2 s a thread of its own takes the next never-imported pool with its mirror on, never written by the GPU, synced in a
 // submission before the one being recorded, reads its mirror back (memory_mirror_read: after everything submitted) and compares it

@@ -250,7 +250,7 @@ bool game_order();
 /// Full barriers recorded and left out (RX_VK_BARRIER_DEDUPE_OFF=1: none), since the start
 void barrier_stats(int64_t* made, int64_t* left_out);
 // ---- (GPUPOV) the barriers that separate no hazard: RX_VK_BARRIER_AUDIT=1 counts them, RX_VK_BARRIER_HAZARD=<mask> leaves the
-// proveably unneeded ones out (off by default: see the notes in vk_texture.cpp). A Texture* names a target written since the
+// proveably unneeded ones out (3 by default, 0 turns it off: see the notes in vk_texture.cpp). A Texture* names a target written since the
 // command buffer's last recorded full barrier. ----
 struct Texture;
 bool hazard_audit_on();
@@ -288,7 +288,7 @@ void note_pass_end(VkCommandBuffer cmd);
 void pass_start_barrier(VkCommandBuffer cmd);
 /// Pass starts with the fragment-stage barrier, since the start
 int64_t pass_barriers_relaxed();
-bool game_barrier_narrow_on();   // (TICK-057: RX_VK_GAME_BARRIER_NARROW)
+bool game_barrier_narrow_on();   // (TICK-057: RX_VK_GAME_BARRIER_NARROW, on by default)
 void game_fragment_barrier(VkCommandBuffer cmd);   // (TICK-057: the game's ORDER_FRAGMENTS barrier, fragment stages only)
 void trust_stats(int64_t* pass_left, int64_t* pass_attach, int64_t* dispatch_left, int64_t* game_narrow);   // (TICK-057)
 int64_t barriers_left_out_par();   // (TICK-057: of the left out, inside a parallel replay: RX_VK_BARRIER_DEDUPE_PAR)

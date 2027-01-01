@@ -33,7 +33,19 @@ DATA = [3, 4, 5, 6, 7, 8]
 def snippet(rng):
     """a self-contained run (x15 / x14 as aliases; flags and every other register but the data ones untouched)"""
     lines = []
-    kind = rng.choice(["add", "add", "near", "mov", "chain", "sp", "sp", "spmov", "end"])
+    kind = rng.choice(["add", "add", "near", "mov", "chain", "sp", "sp", "spmov", "end", "frame", "frame"])
+    if kind == "frame":      # (SPALIAS1) a frame of its own: stores through registers that are SP plus a constant, inside it, and one just past it
+        lines = ["sub sp, sp, #128", "add x14, sp, #%d" % rng.randrange(0, 64, 8), "add x15, x14, #%d" % rng.randrange(0, 32, 8)]
+        for _ in range(rng.randrange(2, 6)):
+            r = rng.choice(["x14", "x15"])
+            f = rng.choice(["str x", "str w", "strb w", "stp x"])
+            d = rng.choice(DATA)
+            off = rng.randrange(0, 32, 8)
+            lines.append("stp x%d, x%d, [%s, #%d]" % (d, rng.choice(DATA), r, off) if f == "stp x" else "%s%d, [%s, #%d]" % (f, d, r, off))
+        lines.append("add x14, sp, #%d" % rng.choice([112, 120]))   # (the edge of the frame: the last 8 bytes are 120)
+        lines.append("str x%d, [x14, #0]" % rng.choice(DATA))
+        lines.append("add sp, sp, #128")
+        return lines
     if kind == "add":
         lines.append("add x15, x1, #%d" % rng.randrange(0x800, 0xe00, 8))
         base, lo = "x15", 0
@@ -98,9 +110,10 @@ def program(seed, nfuncs, rate=0.2):
 
 VARIANTS = {}
 for loc in (0, 1):
-    for name, (al, spv, one) in {"off": (0, 0, 0), "alias": (1, 0, 0), "spv": (0, 1, 0), "one": (0, 0, 1), "all": (1, 1, 1)}.items():
-        VARIANTS["%s%d" % (name, loc)] = {"A64_MARK_ALIAS": str(al), "A64_SP_VSTORES": str(spv), "ONE": one, "A64_HOT_FLAGS": "1",
-                                          "A64_HOT_LOCALS": str(loc)}
+    for name, (al, spv, one, spa) in {"off": (0, 0, 0, 0), "alias": (1, 0, 0, 0), "spv": (0, 1, 0, 0), "one": (0, 0, 1, 0), "all": (1, 1, 1, 0),
+                                      "spa": (0, 0, 0, 1), "spaall": (1, 1, 1, 1)}.items():
+        VARIANTS["%s%d" % (name, loc)] = {"A64_MARK_ALIAS": str(al), "A64_SP_VSTORES": str(spv), "A64_SP_ALIAS": str(spa), "ONE": one,
+                                          "A64_HOT_FLAGS": "1", "A64_HOT_LOCALS": str(loc)}
 
 DRIVER = hfd.DRIVER.replace(
     "static uint64_t h;",
@@ -121,6 +134,8 @@ def lift_variant(words, entries, gen):
     import a64_lift
     files = sorted(glob.glob(os.path.join(gen, "code_*.c")))
     markalias.group_files(files, {})
+    import spalias   # (SPALIAS1) as nx2/chunks.py edit_c runs it: after the grouping
+    spalias.alias_files(files, {})
 
 
 def run_variant(tmp, name, words, entries, seeds):
@@ -218,7 +233,7 @@ def main():
             if da != r_data:
                 print("program %d: %s: the data pages' marks DIFFER from off0" % (a.seed + p, n))
                 bad += 1
-            if "spv" not in n and "all" not in n and sk != r_stack:
+            if "spv" not in n and "all" not in n and "spa" not in n and sk != r_stack:
                 print("program %d: %s: the stack pages' marks DIFFER from off0" % (a.seed + p, n))
                 bad += 1
         print("program %d: %d variants, %d runs each, %d data-page marks in the reference" % (a.seed + p, len(outs), len(r_state), nmarks))

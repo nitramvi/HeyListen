@@ -3770,10 +3770,11 @@ VkDescriptorBufferInfo uniform_range(const NvnState& s, const Stage& st, uint32_
                     logf("vk: bank c%u stage %d word %#x: fill %#x, word path %#x", index, st.nvn_stage, off,
                          *(const uint32_t*)(tmp.data() + off), w);
             }
-        c.bind_gen = gen;
-        std::memcpy(c.grid, s.grid, sizeof c.grid);
-        if (c.at != UINT64_MAX && c.size >= n && c.bytes.size() >= n && !std::memcmp(c.bytes.data(), tmp.data(), n) &&
-            c.prog != nullptr) {
+        // (longshot 8f6b0d732: a shorter read's fill vouches for its own words only. It stamped the whole kept bank with this
+        // generation, and a longer read of it then took the words past n as they were for the textures bound before)
+        if (c.at != UINT64_MAX && c.bytes.size() >= n && !std::memcmp(c.bytes.data(), tmp.data(), n) && c.prog != nullptr) {
+            c.bind_gen = gen, c.size = n;
+            std::memcpy(c.grid, s.grid, sizeof c.grid);
             FINE_N(FC_BANK_SAME, 1);
             return {c.buf, c.at, n};
         }
@@ -3783,6 +3784,8 @@ VkDescriptorBufferInfo uniform_range(const NvnState& s, const Stage& st, uint32_
         FINE_N(FC_BANK_NEW_BYTES, n);
         std::memcpy(cur->mapped + at, tmp.data(), n);
         c.prog = (const Program*)1, c.at = at, c.buf = cur->stream, c.size = n, c.bytes = tmp;
+        c.bind_gen = gen;
+        std::memcpy(c.grid, s.grid, sizeof c.grid);
         return {cur->stream, at, n};
     }
     if (index == Shader::Optimization::PsychoV35::kSettingsBank) {   // the renderer's own: PsychoV35's grading, as the menu has it
@@ -3901,9 +3904,13 @@ VkDescriptorBufferInfo uniform_range(const NvnState& s, const Stage& st, uint32_
         static const bool snapshot = ub_snapshot_on();
         BufferRef b = snapshot ? BufferRef{} : gpu_buffer_bind(u.addr, n, false);
         if (b && b.offset % align == 0) return direct = true, VkDescriptorBufferInfo{b.buffer, b.offset, n};
-        static const bool snap_reuse = [] {   // (unset: on; set, as env_on reads it)
+        static const bool snap_reuse = [] {   // (unset: off - a copy for every binding; set on: the reuse. The reuse served a
+            // recording's later draws a copy made earlier while the capture view stood the same, but the game rewrites an
+            // object's matrices at the same address between draws, so the copy can be another object's: the ground's depth
+            // prepass took them and the fog painted over the ground (Nhimeo's b390, 18 Dec). A copy for every binding is the
+            // sound default.)
             const char* e = getenv("RX_VK_UB_SNAPSHOT_REUSE");
-            return !e || !env_value_off(e);
+            return e && !env_value_off(e);
         }();
         const uint64_t snap_key = u.addr * 0x9E3779B97F4A7C15ull ^ n;
         const uint64_t view = snapshot && snap_reuse ? memory_capture_view() : 0;
@@ -5779,6 +5786,7 @@ struct Pass {
     // and the attachments its load operation clears: colour i bit i, depth bit 8)
     uint32_t dw_draws = 0, disc_draws = 0, a2c_draws = 0, latez_draws = 0, blend_draws = 0;
     uint16_t load_cleared = 0;
+    bool depth_optimal = false;   // (RX_VK_DEPTH_OPTIMAL: its depth is in the attachment layout until end_pass)
 };
 TLS_OBJECT(pass, Pass)
 thread_local bool work_since_barrier = false;   // (GPU work recorded since the last full barrier: a dispatch orders after it)
@@ -5969,6 +5977,44 @@ bool pass_continues(const Targets& at) {
     return same;
 }
 
+/// (RX_VK_DEPTH_OPTIMAL=1, off by default; the idea of Longshot 20bedc6da, #2705) A pass's depth in the attachment layout, which a
+/// driver may compress and reject by, and back in GENERAL at the pass's end. Upstream keeps each texture's layout as it records;
+/// here GENERAL stays the layout of every image between passes, so the parallel replay's segments need to know nothing of each
+/// other. A pass whose draws sample the depth stays in GENERAL (begin_pass, draw_hazards).
+bool depth_optimal_on() {
+    static const bool v = [] {
+        const char* e = getenv("RX_VK_DEPTH_OPTIMAL");
+        const bool on = e && atoi(e) != 0;
+        if (on) logf("vk: RX_VK_DEPTH_OPTIMAL: a pass that does not sample its depth has it in the attachment layout");
+        return on;
+    }();
+    return v;
+}
+bool samples_depth(const Texture* depth) {
+    for (const Texture* t : gfx_sampled())
+        if (t && depth && (t == depth || t->image == depth->image)) return true;
+    return false;
+}
+void depth_layout(VkCommandBuffer cmd, const Pass& ps, bool begin) {
+    constexpr VkPipelineStageFlags2 tests = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    constexpr VkAccessFlags2 ds = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+    // (whole on its own: the barrier before the pass may have been left out or covered the attachment stages only)
+    b.srcStageMask = begin ? VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT : tests;
+    b.srcAccessMask = begin ? VK_ACCESS_2_MEMORY_WRITE_BIT : VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    b.dstStageMask = begin ? tests : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    b.dstAccessMask = begin ? ds : VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+    b.oldLayout = begin ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    b.newLayout = begin ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.image = ps.depth_tex->image;
+    b.subresourceRange = {ps.depth_tex->aspect, ps.depth_level, 1, std::min(ps.depth_layer, ps.depth_tex->layers - 1), 1};   // (texture_view's own clamp)
+    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    d.imageMemoryBarrierCount = 1;
+    d.pImageMemoryBarriers = &b;
+    vkCmdPipelineBarrier2(cmd, &d);
+}
+
 void begin_pass(VkCommandBuffer cmd, const Targets& at) {
     Pass& ps = pass();   // (hookshot, once: the accessor is a call and a thread-local read at each use (__tls_get_addr in the shared library). The same object for the thread's life: draw_begin_recording resets it in place)
     bool same = ps.open && ps.depth == at.depth_view && ps.n == at.n && ps.width == at.width &&
@@ -6023,6 +6069,11 @@ void begin_pass(VkCommandBuffer cmd, const Targets& at) {
     ps.depth = at.depth_view;
     ps.depth_tex = at.depth, ps.depth_level = at.depth_level, ps.depth_layer = at.depth_layer;
     ps.n = at.n, ps.width = at.width, ps.height = at.height;
+    ps.depth_optimal = at.depth && depth_optimal_on() && depth_aspect(at.depth_format) && !samples_depth(at.depth);
+    if (ps.depth_optimal) {
+        depth_layout(cmd, ps, true);
+        da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    }
     VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
     ri.renderArea = {{0, 0}, {at.width, at.height}};
     ri.layerCount = 1;
@@ -6639,6 +6690,10 @@ uint16_t draw_hazards(VkCommandBuffer cmd, const Program& p, const NvnState& s, 
                 break;
             }
     }
+    if (ps.open && ps.depth_optimal && samples_depth(ps.depth_tex)) {   // (RX_VK_DEPTH_OPTIMAL: from here on in GENERAL)
+        end_pass(cmd);
+        return writes;
+    }
     static const bool off = getenv("RX_VK_NO_PASS_HAZARDS") != nullptr;
     if (off || !ps.open) return writes;
     bool same = ps.depth == at.depth_view && ps.n == at.n && ps.width == at.width && ps.height == at.height;
@@ -7096,6 +7151,7 @@ void end_pass(VkCommandBuffer cmd) {
     if (!ps.open) return;
     vkCmdEndRendering(cmd);
     ps.open = false;
+    if (ps.depth_optimal) depth_layout(cmd, ps, false), ps.depth_optimal = false;
     note_pass_end(cmd);   // (before the dumps and probes below: they record work, and the next pass's barrier is then a full one)
     if (dump_on() && !dump_mesh_indirect().empty()) {
         for (const auto& [key, addr] : dump_mesh_indirect()) {
@@ -9594,6 +9650,9 @@ void draw(VkCommandBuffer cmd, NvnState& s, const DrawArgs& d) {
     }
     const Targets at = bare_targets(s, targets(s));
     if (!at.width || !at.height) SKIP_HERE();
+    // (longshot 4cb6b2d15: a count draw of maxDrawCount 0 draws nothing: it is not promoted to one record below, which its
+    // count could then draw. A plain indirect draw's 0 is one record: the draw command as given)
+    if (d.indirect && d.count_addr && d.max == 0) SKIP_HERE();
     // (hookshot) the scene's camera and depth for the temporal upscalers: NVIDIA DLSS and AMD FSR 4 (vk_temporal.cpp) and AMD
     // FSR 3.1 (vk_fsr3_inputs.cpp). The vertex stage's uniform buffer 3 (NVN's binding 0)
     if (at.n && at.color[0] && at.depth) {
@@ -14128,8 +14187,7 @@ void pcache_play_save(bool force) {
         if (busy.exchange(true)) return;   // (the one under way writes; what was built meanwhile is the next save's)
         pcache_play_saved_at_s = now_s;
     } else {
-        while (busy.load()) Sleep(1);
-        busy = true;
+        while (busy.exchange(true)) Sleep(1);
     }
     const int64_t built = pcache_built_since_save.exchange(0);
     auto save = [built, force] {
@@ -14236,8 +14294,7 @@ void pipeline_cache_save(bool force) {
             pcache_built_since_save += built;   // (still to save)
             return;
         }
-        while (busy.load()) Sleep(1);   // (the one under way, then this one)
-        busy = true;
+        while (busy.exchange(true)) Sleep(1);   // (the one under way, then this one)
     }
     auto save = [force, between, built] {
         struct Done { ~Done() { busy = false; } } done;

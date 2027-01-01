@@ -24,9 +24,22 @@ void hl_answer(uint64_t guest, A64Fn fn, HlOn on, const char *what);
    int hl_gate_80ba6d80(Ctx *c): the function's arguments are in c as at its entry; return 1 with its results in c (x0,
    memory) when it answered, 0 to let the translated body run. It is called only while hl_gate_on_80ba6d80 is 1: set it
    when the module's switch is on and hl_supported_build() says 1. */
+#if defined(A64_STORE_LOG)
+/* A CHECK build: while a write-log replay runs on the thread (host/hl_replay.h) every gate answers 0, so that the translation of the
+   function and of its callees runs and every store is in the log: the inner units of a replayed unit run translated. */
+extern _Thread_local int hl_replay_nest;
+void hl_replay_nested_note(void);
+int hl_replay_nested_gate(uint64_t guest, Ctx *c);   /* (REPLAY2) 1: the gate's function is a boundary callee of the unit being replayed, and was recorded or answered */
+#define HL_GATE(addr, hash) \
+    __attribute__((constructor)) static void hl_gate_decl_##addr(void) { hl_gate_declared(0x##addr##ULL); } \
+    volatile int hl_gate_on_##addr; static int hl_gate_body_##addr(Ctx *c); \
+    int hl_gate_##addr(Ctx *c) { if (__builtin_expect(hl_replay_nest, 0)) { if (hl_replay_nested_gate(0x##addr##ULL, c)) return 1; hl_replay_nested_note(); return 0; } return hl_gate_body_##addr(c); } \
+    static int hl_gate_body_##addr(Ctx *c)
+#else
 #define HL_GATE(addr, hash) \
     __attribute__((constructor)) static void hl_gate_decl_##addr(void) { hl_gate_declared(0x##addr##ULL); } \
     volatile int hl_gate_on_##addr; int hl_gate_##addr(Ctx *c)
+#endif
 
 /* HL_CHECK_GATE(804f5030, "<hash>"): HL_GATE for a CHECK build only: nx2/hl_gates.py asks for it only when RX_STORE_LOG=1, so a normal
    build's lifted code has no line for it (host/hl_storelog.c). */

@@ -58,6 +58,7 @@ struct Entry {
     uint64_t value = 0;   // the timeline value of that submission: the entry is complete when the GPU has reached it
     uint64_t at = 0;      // offset in the ring's memory
     uint64_t cum = 0;     // bytes the ring had handed out before it (its place is overwritten once the ring has gone round)
+    uint64_t gen = 0;     // (RECRUN9, RX_VK_LFR_LAG) the pool table's generation when it was staged: an entry from before a pool change is not handed out
 };
 
 /// The entry a read at frame c is answered with: the newest (highest seq) with tag + lag <= c and seq > applied; -1 when there is none

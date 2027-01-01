@@ -10,7 +10,7 @@ python -I engine/scripts/list_switches.py
 
 and commit both files. A test (`engine/tests/test_switches_documented.py`) fails when a switch read in the source is missing here or the data file is out of date.
 
-1808 switches: 56 players may be told to use, 432 diagnostic, 1320 developer-only; 1567 have a real explanation and 241 are marked `undocumented`.
+1932 switches: 56 players may be told to use, 446 diagnostic, 1430 developer-only; 1664 have a real explanation and 268 are marked `undocumented`.
 
 ## How to set a switch
 
@@ -64,20 +64,20 @@ The entries below say what each one does, its values and default, and when it is
 
 | Area | Switches | Player | Diagnostic | Developer |
 |---|---:|---:|---:|---:|
-| [Renderer](#renderer-upscaling-frame-generation-hdr-v-sync-and-presentation) | 570 | 23 | 14 | 533 |
+| [Renderer](#renderer-upscaling-frame-generation-hdr-v-sync-and-presentation) | 574 | 23 | 14 | 537 |
 | [Shaders and pipelines](#shaders-and-pipelines) | 139 | 6 | 0 | 133 |
-| [Memory and textures](#memory-and-textures) | 259 | 10 | 0 | 249 |
+| [Memory and textures](#memory-and-textures) | 266 | 10 | 0 | 256 |
 | [Audio](#audio) | 15 | 5 | 10 | 0 |
 | [Input and controllers](#input-and-controllers) | 14 | 1 | 13 | 0 |
-| [Native engine (`HL_*`)](#native-engine-hl_) | 203 | 1 | 55 | 147 |
-| [Host and OS (`HOS_*` and the system's variables)](#host-and-os-hos_-and-the-systems-variables) | 151 | 10 | 0 | 141 |
+| [Native engine (`HL_*`)](#native-engine-hl_) | 305 | 1 | 68 | 236 |
+| [Host and OS (`HOS_*` and the system's variables)](#host-and-os-hos_-and-the-systems-variables) | 155 | 10 | 0 | 145 |
 | [Telemetry and crash reports](#telemetry-and-crash-reports) | 12 | 0 | 12 | 0 |
-| [Diagnostics and logging](#diagnostics-and-logging) | 328 | 0 | 328 | 0 |
-| [Build and lift time (`A64_*`, `RX_*` and `HOOKSHOT_*` the builder reads)](#build-and-lift-time-a64_-rx_-and-hookshot_-the-builder-reads) | 117 | 0 | 0 | 117 |
+| [Diagnostics and logging](#diagnostics-and-logging) | 329 | 0 | 329 | 0 |
+| [Build and lift time (`A64_*`, `RX_*` and `HOOKSHOT_*` the builder reads)](#build-and-lift-time-a64_-rx_-and-hookshot_-the-builder-reads) | 123 | 0 | 0 | 123 |
 
 ## Renderer: upscaling, frame generation, HDR, V-Sync and presentation
 
-570 switches of the renderer: the upscaler, frame generation, HDR, V-Sync and what reaches the screen.
+574 switches of the renderer: the upscaler, frame generation, HDR, V-Sync and what reaches the screen.
 
 ### Upscaling (DLSS, FSR, TAAU)
 
@@ -239,7 +239,7 @@ NVIDIA DLAA before the game's bloom and tone map (HeyListen, after Longshot a762
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13128`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13187`.
 
 #### `RX_VK_FSR` - developer
 
@@ -279,7 +279,7 @@ AMD FSR 3.1** in the Graphics tab's **Upscaler** row (`dlss=3` in `hookshot_opti
 
 **When a player would use it:** Movies stutter or look wrong: `linear` replaces their neural upscale.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10682`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10741`.
 
 #### `RX_VK_NETWORK_KEEP` - developer
 
@@ -289,7 +289,7 @@ AMD FSR 3.1** in the Graphics tab's **Upscaler** row (`dlss=3` in `hookshot_opti
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10687` and 2 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10746` and 2 more places.
 
 #### `RX_VK_NO_UPSCALE_STUB` - developer
 
@@ -299,7 +299,7 @@ AMD FSR 3.1** in the Graphics tab's **Upscaler** row (`dlss=3` in `hookshot_opti
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10714`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10773`.
 
 #### `RX_VK_PSYCHOV35_DLSS` - developer
 
@@ -319,7 +319,7 @@ For FSR 3.1 frame generation (Frame generation 2x, `RX_VK_FSR_FG=1`), PsychoV35'
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10969`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11028`.
 
 #### `RX_VK_TAAU_FXAA` - developer
 
@@ -329,7 +329,7 @@ For FSR 3.1 frame generation (Frame generation 2x, `RX_VK_FSR_FG=1`), PsychoV35'
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11011`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11070`.
 
 #### `RX_VK_TAAU_HIST_LEAK` - developer
 
@@ -339,7 +339,7 @@ For FSR 3.1 frame generation (Frame generation 2x, `RX_VK_FSR_FG=1`), PsychoV35'
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10974`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11033`.
 
 #### `RX_VK_TAAU_KEYS` - developer
 
@@ -349,7 +349,7 @@ Upscaler Off takes PsychoV35's RGBA16F scene whatever that switch says: the type
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10882` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10941` and 1 more place.
 
 #### `RX_VK_TS_SCALE` - developer
 
@@ -663,7 +663,7 @@ Over the options file: the output resolution (0 2048x1152, 1 2560x1440, 2 3840x2
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1387`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1396`.
 
 #### `HOS_PRESENT_POLL` - diagnostic
 
@@ -673,7 +673,7 @@ Over the options file: the output resolution (0 2048x1152, 1 2560x1440, 2 3840x2
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1228`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1393`.
 
 #### `HOS_REALTIME_WINDOW` - diagnostic
 
@@ -773,7 +773,7 @@ The game's tone-mapping pass, found: the first draw (and dispatch) of each progr
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9239` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9295` and 1 more place.
 
 #### `RX_VK_HDR_FORCE` - developer
 
@@ -793,7 +793,7 @@ So each submission first copies those pages from guest memory into the mirror, o
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7279`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7649`.
 
 #### `RX_VK_ORDER_METER_PACE_MS` - developer
 
@@ -803,7 +803,7 @@ With the order thread only (without it the replay holds the present). RX_VK_ORDE
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:388`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:578`.
 
 #### `RX_VK_PACE` - developer
 
@@ -833,7 +833,7 @@ With RX_VK_FOLLOW_STORES (stores through the page table, bound nowhere) a joinin
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7609`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7979`.
 
 #### `RX_VK_REFLEX` - developer
 
@@ -1925,7 +1925,7 @@ The CPU unswizzle of TOTK's 3686x3686 and 7373x3686 BC maps was ~150 ms of the b
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5554`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5557`.
 
 #### `RX_VK_ACCUM_DIAG` - developer
 
@@ -1935,7 +1935,7 @@ The CPU unswizzle of TOTK's 3686x3686 and 7373x3686 BC maps was ~150 ms of the b
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9032`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9411`.
 
 #### `RX_VK_ACCUM_IDLE` - developer
 
@@ -1945,7 +1945,7 @@ Every zone visited left its chunks for good: 59 imports (1.7 GB) after the first
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9054`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9433`.
 
 #### `RX_VK_ACCUM_RETIRE` - developer
 
@@ -1955,7 +1955,7 @@ Every zone visited left its chunks for good: 59 imports (1.7 GB) after the first
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9024`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9403`.
 
 #### `RX_VK_ACQUIRE_FENCE` - developer
 
@@ -2015,7 +2015,7 @@ With the override the log says `vk: RX_VK_ALLOW_CPU: running on the software ren
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6520`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6874`.
 
 #### `RX_VK_ANISO` - developer
 
@@ -2035,7 +2035,7 @@ The replay on a thread of its own instead of the game's submitting thread.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6807` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7163` and 1 more place.
 
 #### `RX_VK_ASYNC_LOAD` - developer
 
@@ -2085,7 +2085,7 @@ Linux (Longshot f1b17d59): the physical memory, without swapping, the renderer l
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4412`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4419`.
 
 #### `RX_VK_BATCH` - developer
 
@@ -2155,7 +2155,7 @@ A benchmark (RX_VK_BENCH=<present>[,<times>], default 50 times): the frame befor
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7105`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7108`.
 
 #### `RX_VK_BLOCK_RECLAIM_FREE_MB` - developer
 
@@ -2165,7 +2165,7 @@ Here, every 60 presents while the pool's blocks hold RX_VK_BLOCK_RECLAIM_FREE_MB
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7120` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7123` and 1 more place.
 
 #### `RX_VK_BLOCK_RECLAIM_MB` - developer
 
@@ -2175,7 +2175,7 @@ Here, every 60 presents while the pool's blocks hold RX_VK_BLOCK_RECLAIM_FREE_MB
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7122` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7125` and 1 more place.
 
 #### `RX_VK_BLOCK_RECLAIM_UNUSED` - developer
 
@@ -2185,7 +2185,7 @@ Here, every 60 presents while the pool's blocks hold RX_VK_BLOCK_RECLAIM_FREE_MB
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7118` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7121` and 1 more place.
 
 #### `RX_VK_BUDGET_BY_BLOCKS` - developer
 
@@ -2195,7 +2195,7 @@ Here, every 60 presents while the pool's blocks hold RX_VK_BLOCK_RECLAIM_FREE_MB
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7506`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7509`.
 
 #### `RX_VK_BUDGET_FREE_CAPPED` - developer
 
@@ -2205,7 +2205,7 @@ Here, every 60 presents while the pool's blocks hold RX_VK_BLOCK_RECLAIM_FREE_MB
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7677`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7680`.
 
 #### `RX_VK_CAP_BLOCKS` - developer
 
@@ -2215,7 +2215,7 @@ Here, every 60 presents while the pool's blocks hold RX_VK_BLOCK_RECLAIM_FREE_MB
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1795`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1814`.
 
 #### `RX_VK_CAP_DEAD_DIAG` - developer
 
@@ -2225,7 +2225,7 @@ Here, every 60 presents while the pool's blocks hold RX_VK_BLOCK_RECLAIM_FREE_MB
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6213`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6567`.
 
 #### `RX_VK_CAP_DEPTH` - developer
 
@@ -2235,7 +2235,7 @@ A page taken by two captures past a worker's limit has lost its entry: Stage B j
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1471`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1490`.
 
 #### `RX_VK_CAP_EXCL_NOTE_ALL` - developer
 
@@ -2245,7 +2245,7 @@ A page taken by two captures past a worker's limit has lost its entry: Stage B j
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7975`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8346`.
 
 #### `RX_VK_CAP_FIT` - developer
 
@@ -2255,7 +2255,7 @@ A page taken by two captures past a worker's limit has lost its entry: Stage B j
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1608`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1627`.
 
 #### `RX_VK_CAP_FREE_ASYNC` - developer
 
@@ -2265,7 +2265,7 @@ A page taken by two captures past a worker's limit has lost its entry: Stage B j
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1621`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1640`.
 
 #### `RX_VK_CAP_GET_FALLBACK` - developer
 
@@ -2275,7 +2275,7 @@ A capture buffer is allocated with the free-list lock held, and a refused one fa
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1771`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1790`.
 
 #### `RX_VK_CAP_MIN_MB` - developer
 
@@ -2285,7 +2285,7 @@ A capture buffer is allocated with the free-list lock held, and a refused one fa
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1756`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1775`.
 
 #### `RX_VK_CAP_RANGES_REUSE` - developer
 
@@ -2295,7 +2295,7 @@ Every refresh of the capture's pool ranges (each 64 captures and each mapping ge
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1919`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1938`.
 
 #### `RX_VK_CAP_READ_STREAM` - developer
 
@@ -2305,7 +2305,7 @@ RX_VK_CAP_READ_STREAM=0: memcpy, as before.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2010`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2029`.
 
 #### `RX_VK_CAP_RECORDS_DROP` - developer
 
@@ -2315,7 +2315,7 @@ The back end's part: no import of such a pool's pages for another pool's binding
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6117`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6471`.
 
 #### `RX_VK_CAP_RECORDS_LAG` - developer
 
@@ -2325,7 +2325,7 @@ A record was kept because a pool finalized between a submission's capture and it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6125`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6479`.
 
 #### `RX_VK_CAP_UNION_SHARE` - developer
 
@@ -2335,7 +2335,7 @@ A record was kept because a pool finalized between a submission's capture and it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2261`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2280`.
 
 #### `RX_VK_CASCADE_BIAS` - developer
 
@@ -2345,7 +2345,7 @@ A record was kept because a pool finalized between a submission's capture and it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6226`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6277`.
 
 #### `RX_VK_CATCHUP_FORCE` - developer
 
@@ -2375,7 +2375,7 @@ RX_VK_CATCHUP_FORCE=1: forced, as before.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5195`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5202`.
 
 #### `RX_VK_CHUNK` - developer
 
@@ -2395,7 +2395,7 @@ Chunks: a long submission goes to the GPU in parts (RX_VK_CHUNK=<draws and dispa
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3100`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3135`.
 
 #### `RX_VK_CLEAR_CPU_MAX` - developer
 
@@ -2415,7 +2415,7 @@ A clear after draws of the open pass: in a pass of its own, after a full barrier
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6596`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6647`.
 
 #### `RX_VK_COLD_LIST` - developer
 
@@ -2445,7 +2445,7 @@ One consumer: with Vulkan the WebGPU renderer never runs. (HeyListen, TICK-061, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1106`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1125`.
 
 #### `RX_VK_COLLECT_PEEK` - developer
 
@@ -2455,7 +2455,7 @@ One consumer: with Vulkan the WebGPU renderer never runs. (HeyListen, TICK-061, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1159`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1178`.
 
 #### `RX_VK_COMPILE_AT_ONCE` - developer
 
@@ -2465,7 +2465,7 @@ How many of the GPU driver's compiles run at once (Longshot c392df3a's compute g
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11764` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11823` and 1 more place.
 
 #### `RX_VK_COMPLETION_THREAD` - developer
 
@@ -2505,7 +2505,7 @@ RX_VK_CS_MODULE_DROP: a compute program's shader module is let go once its pipel
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11291`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11350`.
 
 #### `RX_VK_DEAD_EVERY` - developer
 
@@ -2515,7 +2515,7 @@ The render target pool: the most its idle images may hold (by default a twelfth 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7002`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7005`.
 
 #### `RX_VK_DEAD_MIN_UNUSED` - developer
 
@@ -2525,7 +2525,7 @@ The render target pool: the most its idle images may hold (by default a twelfth 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7006`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7009`.
 
 #### `RX_VK_DEAD_TARGETS` - developer
 
@@ -2535,7 +2535,7 @@ The render target pool: the most its idle images may hold (by default a twelfth 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6998`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7001`.
 
 #### `RX_VK_DEFERRED_LATE` - developer
 
@@ -2577,6 +2577,16 @@ The render target pool: the most its idle images may hold (by default a twelfth 
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:3802`.
 
+#### `RX_VK_DEPTH_OPTIMAL` - developer
+
+(RX_VK_DEPTH_OPTIMAL=1, off by default; the idea of Longshot 20bedc6da, #2705) A pass's depth in the attachment layout, which a driver may compress and reject by, and back in GENERAL at the pass's end. Upstream keeps each texture's layout as it records; here GENERAL stays the layout of every image between passes, so the parallel replay's segments need to know nothing of each other. A pass whose draws sample the depth stays in GENERAL (begin_pass, draw_hazards).
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5986`.
+
 #### `RX_VK_DESTROY_PER_FRAME` - developer
 
 (Relink, pixl27; RX_VK_DESTROY_PER_FRAME=<n>, default 24, 0: no cap) At most that many dead textures a frame go to the reaper, the rest at the next frames: the sweep every 600 frames retired ~300 at once outdoors, and their destruction (kernel calls each) was a 15-30 ms hitch every 10 s. A render target's image going to the pool, and a spare kept, do not count. A backlog of over eight frames' worth is worked off in about half a second (dead / 30 a frame), and with VRAM within 5% of what the driver allows (or past it) the cap is lifted: the dead textures' memory is what the next ones need (off by default since 2026-11-22: 24 was ReLink's; the 5070 A/B was noise; the 3050 decides).
@@ -2585,7 +2595,7 @@ The render target pool: the most its idle images may hold (by default a twelfth 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7425`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7428`.
 
 #### `RX_VK_DEVICE` - player
 
@@ -2625,7 +2635,7 @@ The graphics card listed as `vk: device <n>` in the log, over the menu's GPU dev
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13609`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13668`.
 
 #### `RX_VK_DRY_WANTED` - developer
 
@@ -2645,7 +2655,7 @@ RX_VK_EQ_BIAS=<units>: the margin towards the camera of a colour pass's EQUAL te
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6275`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6326`.
 
 #### `RX_VK_EVENT_WAITS` - developer
 
@@ -2665,7 +2675,7 @@ The file is written whole as .tmp and renamed (pcache_save_mapped / the vector p
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:14097`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:14156`.
 
 #### `RX_VK_FALLBACK_INDEXED` - developer
 
@@ -2685,7 +2695,7 @@ The file is written whole as .tmp and renamed (pcache_save_mapped / the vector p
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5707` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5714` and 1 more place.
 
 #### `RX_VK_FENCE_POLL` - developer
 
@@ -2775,7 +2785,7 @@ The flash detector, with `RX_VK_SHOTS` and `RX_VK_SHOT_EVERY=1`: writes the fram
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13851`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13910`.
 
 #### `RX_VK_FLASH_REGION` - developer
 
@@ -2805,7 +2815,7 @@ The flash detector, with `RX_VK_SHOTS` and `RX_VK_SHOT_EVERY=1`: writes the fram
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9705`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9764`.
 
 #### `RX_VK_FOLD_EMPTY_IF` - developer
 
@@ -2885,17 +2895,17 @@ A developer's bisection of what `RX_VK_FOLD_PSEUDO` changes in a picture. Progra
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6166`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6217`.
 
 #### `RX_VK_FOOTPRINT_LINES` - developer
 
-undocumented: gpu/vk/vk_draw.cpp:6318 (in `dynamic_state()`) reads it as an on/off switch: `static const bool fp_lines = getenv("RX_VK_FOOTPRINT_LINES") != nullptr;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_draw.cpp:6369 (in `dynamic_state()`) reads it as an on/off switch: `static const bool fp_lines = getenv("RX_VK_FOOTPRINT_LINES") != nullptr;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6318`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6369`.
 
 #### `RX_VK_FORCE_LINEAR` - developer
 
@@ -2925,7 +2935,7 @@ undocumented: gpu/vk/vk_draw.cpp:6318 (in `dynamic_state()`) reads it as an on/o
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:30` and 3 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:31` and 3 more places.
 
 #### `RX_VK_FREE_FINALIZED` - developer
 
@@ -2935,7 +2945,7 @@ undocumented: gpu/vk/vk_draw.cpp:6318 (in `dynamic_state()`) reads it as an on/o
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8110`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8113`.
 
 #### `RX_VK_FREE_LATER` - developer
 
@@ -2975,7 +2985,7 @@ AMD FSR 4 for one run (0 never, 1 FSR 4, 2 its Native AA), and another folder fo
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8412`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8468`.
 
 #### `RX_VK_GAME_ORDER` - developer
 
@@ -2985,7 +2995,7 @@ AMD FSR 4 for one run (0 never, 1 FSR 4, 2 its Native AA), and another folder fo
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4733`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4736`.
 
 #### `RX_VK_GATHER_OFFSET` - developer
 
@@ -3005,7 +3015,7 @@ AMD FSR 4 for one run (0 never, 1 FSR 4, 2 its Native AA), and another folder fo
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5027` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5030` and 1 more place.
 
 #### `RX_VK_GPL` - developer
 
@@ -3045,7 +3055,7 @@ RX_VK_GP_FAST32: off unless 1. The translation reads it, and so does the program
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3791`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3826`.
 
 #### `RX_VK_GRASS_DISTANCE` - developer
 
@@ -3105,7 +3115,7 @@ RX_VK_HANDLE_POINTER=1: the old handle (fragment stages only, the water's case: 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4727`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4734`.
 
 #### `RX_VK_HANDLE_TABLES` - player
 
@@ -3137,6 +3147,16 @@ Once another queue's work has signalled the event it goes on from there, as on t
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_replay.cpp:5937`.
 
+#### `RX_VK_HOST_READ_CACHED` - developer
+
+A type that is also HOST_CACHED holds the same bytes under the same barriers (host coherence is what the stamp protocols rest on, cached or not) and is read at memory speed: tried first, the old choice after it. RX_VK_HOST_READ_CACHED=0: the old choice only.
+
+**Values:** on or off (0, false, off, no and empty are off); the description names `0`. **Default:** off (unset).
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_hostread.h:20`.
+
 #### `RX_VK_IGNORE_DISCARD` - developer
 
 undocumented: gpu/vk/vk_draw.cpp:374 reads it as an on/off switch: `bool ignore_discard = getenv("RX_VK_IGNORE_DISCARD") != nullptr;`. No comment in the source says what it changes.
@@ -3165,7 +3185,7 @@ Its synced_gen is raised only at the submission's end (memory_end_submission), s
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9444`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9824`.
 
 #### `RX_VK_INTEL_PARITY` - developer
 
@@ -3225,7 +3245,7 @@ Kept, up to RX_VK_KEEP_FINALIZED_MB (512 by default; 0: evicted as before), the 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8001`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8004`.
 
 #### `RX_VK_KEEP_LAZY_MIRRORS` - developer
 
@@ -3235,7 +3255,7 @@ Kept, up to RX_VK_KEEP_FINALIZED_MB (512 by default; 0: evicted as before), the 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8726`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9105`.
 
 #### `RX_VK_KEEP_RENDERED_OVER` - developer
 
@@ -3245,7 +3265,7 @@ Kept, up to RX_VK_KEEP_FINALIZED_MB (512 by default; 0: evicted as before), the 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8150`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8153`.
 
 #### `RX_VK_KEEP_RETIRED` - player
 
@@ -3255,7 +3275,7 @@ Kept, up to RX_VK_KEEP_FINALIZED_MB (512 by default; 0: evicted as before), the 
 
 **When a player would use it:** Windows, a card that loses the device around area loads (issue 1057): `=0` gives retired memory pools back instead of keeping them.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8401` and 3 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8775` and 3 more places.
 
 #### `RX_VK_LAG_STRIDE` - developer
 
@@ -3285,7 +3305,7 @@ What is measured, with the host clock (the same as the host's hos_now_ns) and th
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4249`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4284`.
 
 #### `RX_VK_LATE_MERGE` - developer
 
@@ -3295,7 +3315,7 @@ The words the GPU wrote and the write-back landed in guest memory since the shad
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4144`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4179`.
 
 #### `RX_VK_LATE_WAIT_OUT` - developer
 
@@ -3305,17 +3325,17 @@ The words the GPU wrote and the write-back landed in guest memory since the shad
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2557`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2584`.
 
 #### `RX_VK_LAZY_MAX_CHANGED` - developer
 
-undocumented: gpu/vk/vk_draw.cpp:11549 (in `prepare_is_update()`) reads it as a number: `static const double limit = getenv("RX_VK_LAZY_MAX_CHANGED") ? atof(getenv("RX_VK_LAZY_MAX_CHANGED")) / 100.0 : 0.10;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_draw.cpp:11608 (in `prepare_is_update()`) reads it as a number: `static const double limit = getenv("RX_VK_LAZY_MAX_CHANGED") ? atof(getenv("RX_VK_LAZY_MAX_CHANGED")) / 100.0 : 0.10;`. No comment in the source says what it changes.
 
 **Values:** a whole number. **Default:** the engine's own value.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11549`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11608`.
 
 #### `RX_VK_LAZY_UPDATE` - developer
 
@@ -3325,7 +3345,7 @@ undocumented: gpu/vk/vk_draw.cpp:11549 (in `prepare_is_update()`) reads it as a 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11526`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11585`.
 
 #### `RX_VK_LEDGER` - developer
 
@@ -3337,6 +3357,26 @@ The tags are kept when either reads them: this census, or the back end's ledger 
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_ledger.cpp:51` and 1 more place.
 
+#### `RX_VK_LFR_DIAG` - developer
+
+(RECRUN8) RX_VK_LFR_DIAG=1 (off by default): what the late-fix wait of a replay read is for ---- At each wait in memory_read_as_submitted: the read's offset and length in the page, the page's write-back ranges (wb_pages_note's: 'w'; the readback ring's staged ranges at a submission's end: 'r'), the slot's granule mask, the page's generation at the take, the read and the fix. At the fix, the slot's bytes before and after the copy over each waited read's range (those the read takes from the slot: the granules in the mask) are compared and the differing ones counted: "mism" is what a read with no wait would have got wrong. Lines "lfr wait", "lfr fix", "lfr sum" in the log.
+
+**Values:** on or off (0, false, off, no and empty are off); the description names `0`, `1`. **Default:** off (unset).
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4352`.
+
+#### `RX_VK_LFR_LAG` - developer
+
+(EXPO1: written bindings of a tainted range given their write-back; ranges taken over again) (the span of the learned ranges: a written binding outside it is not looked up) ---- (RECRUN9) RX_VK_LFR_LAG=<L> (3 by default since 6 Dec, the owner's call; 0: off; 1..6): the recorders' read of a 0x40 block that waits for a late page's write-back ---- (memory_read_as_submitted) A 0x80 binding a program writes each frame holds two 0x40 tables of 64-bit GPU addresses (0x108c6f5000 ...; RECRUN9 found it with the check's dump: it is NOT the exposure meter), which the CPU never reads (the ring does not know it: no invalidate of it); the recorders read it as submitted (the small-SSBO pointer scan, vk_bank.cpp): its page is a late one, and the read waits for the GPU to finish the frame before (RECRUN7/8: one wait a frame, 0.8 ms, a third of piece 1's first segment).
+
+**Values:** text. **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:95`.
+
 #### `RX_VK_LOAD_CLEAR` - developer
 
 (RX_VK_LOAD_CLEAR) A full clear that is the first thing a pass does becomes the pass's loadOp CLEAR for that attachment instead of LOAD followed by vkCmdClearAttachments: the clear function says so here before it begins the pass, begin_pass takes it and says it did (taken_*), and the clear function then records nothing. Only the first clear of a pass can be one: the passes that open with a colour clear and then clear depth keep the second as a clear in the pass.
@@ -3345,7 +3385,7 @@ The tags are kept when either reads them: this census, or the back end's ledger 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5961`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5969`.
 
 #### `RX_VK_LOCAL_PAD` - developer
 
@@ -3375,7 +3415,7 @@ For a first run on a 4 GB card such as a GTX 1650, `RX_VK_LOW_SPEC=1` starts wit
 
 **When a player would use it:** A 4 GB card (a GTX 1650) starts with the Minimum preset, frame generation and upscaling off.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3189` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3224` and 1 more place.
 
 #### `RX_VK_MALLOC_TRIM_MB` - developer
 
@@ -3385,7 +3425,7 @@ For a first run on a 4 GB card such as a GTX 1650, `RX_VK_LOW_SPEC=1` starts wit
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7371`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7374`.
 
 #### `RX_VK_MARKERS_V205` - developer
 
@@ -3445,7 +3485,7 @@ Timed Insert menu keys: `INS`, `UP`, `DOWN`, `LEFT`, `RIGHT`, `ESC`, `ENTER`, `T
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10618`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10677`.
 
 #### `RX_VK_NAN_GUARD` - developer
 
@@ -3565,7 +3605,7 @@ Targets change address and size as the camera moves: flashes of a lit scene gone
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13762`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13821`.
 
 #### `RX_VK_NO_DRY_XFER_MARKS` - developer
 
@@ -3605,7 +3645,7 @@ undocumented: gpu/vk/eden/shader_recompiler/frontend/ampere/lower_to_maxwell.h:3
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10709`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10768`.
 
 #### `RX_VK_NO_GRID_PATCH` - developer
 
@@ -3615,7 +3655,7 @@ undocumented: gpu/vk/eden/shader_recompiler/frontend/ampere/lower_to_maxwell.h:3
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13313`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13372`.
 
 #### `RX_VK_NO_INHERIT` - developer
 
@@ -3625,7 +3665,7 @@ undocumented: gpu/vk/eden/shader_recompiler/frontend/ampere/lower_to_maxwell.h:3
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6540`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6896`.
 
 #### `RX_VK_NO_INTEL_SERIAL` - player
 
@@ -3635,7 +3675,7 @@ On Windows, Intel's compiler (UHD and Arc) is entered by one thread (`IntelDrive
 
 **When a player would use it:** Windows on an Intel UHD or Arc: a driver fault or a long stall when shaders and pipelines are made. `=1` builds them side by side for the run.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:14336`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:14393`.
 
 #### `RX_VK_NO_INVARIANT` - developer
 
@@ -3675,7 +3715,7 @@ On Windows, Intel's compiler (UHD and Arc) is entered by one thread (`IntelDrive
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5242`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5245`.
 
 #### `RX_VK_NO_PASS_HAZARDS` - developer
 
@@ -3685,17 +3725,17 @@ A draw that samples a target this pass already wrote, or writes a target an earl
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6642`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6697`.
 
 #### `RX_VK_NO_PREDICT` - player
 
-undocumented: gpu/vk/vk_draw.cpp:12708 reads it as a text value: `if (notes.empty() || (!noted && getenv("RX_VK_NO_PREDICT"))) return;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_draw.cpp:12767 reads it as a text value: `if (notes.empty() || (!noted && getenv("RX_VK_NO_PREDICT"))) return;`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** A start or a new area stalls or goes wrong while pipelines are predicted: `=1` skips the prediction and builds a pipeline when a draw first needs it.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12708`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12767`.
 
 #### `RX_VK_NO_PRESYNC` - developer
 
@@ -3705,7 +3745,7 @@ undocumented: gpu/vk/vk_draw.cpp:12708 reads it as a text value: `if (notes.empt
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9271`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9651`.
 
 #### `RX_VK_NO_PUSH_FIX` - developer
 
@@ -3725,7 +3765,7 @@ OoT reads its exposure meter (a sum the GPU adds to each frame and the CPU reads
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2885` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2919` and 1 more place.
 
 #### `RX_VK_NO_SLOT_CACHE` - developer
 
@@ -3735,7 +3775,7 @@ OoT reads its exposure meter (a sum the GPU adds to each frame and the CPU reads
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4345`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4352`.
 
 #### `RX_VK_NO_STATE_LIST` - developer
 
@@ -3765,7 +3805,7 @@ undocumented: gpu/vk/vk_main.cpp:804 (in `create_device()`) reads it as a text v
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4476`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4483`.
 
 #### `RX_VK_NO_UNOPT_RETRY` - developer
 
@@ -3779,13 +3819,13 @@ undocumented: gpu/vk/vk_main.cpp:804 (in `create_device()`) reads it as a text v
 
 #### `RX_VK_NO_WARM` - developer
 
-undocumented: gpu/vk/vk_draw.cpp:11905 reads it as a text value: `bool warm = gpl_wanted() && !getenv("RX_VK_NO_WARM") && driver_part;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_draw.cpp:11964 reads it as a text value: `bool warm = gpl_wanted() && !getenv("RX_VK_NO_WARM") && driver_part;`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11905` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11964` and 1 more place.
 
 #### `RX_VK_NULL_WRITE` - developer
 
@@ -3795,7 +3835,7 @@ undocumented: gpu/vk/vk_draw.cpp:11905 reads it as a text value: `bool warm = gp
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4183`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4190`.
 
 #### `RX_VK_OCC_FIXED` - developer
 
@@ -3805,7 +3845,7 @@ undocumented: gpu/vk/vk_draw.cpp:11905 reads it as a text value: `bool warm = gp
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9199` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9255` and 1 more place.
 
 #### `RX_VK_OCC_GATE` - developer
 
@@ -3815,7 +3855,7 @@ undocumented: gpu/vk/vk_draw.cpp:11905 reads it as a text value: `bool warm = gp
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7919`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7975`.
 
 #### `RX_VK_OCC_PROXY_SKIP` - developer
 
@@ -3825,7 +3865,7 @@ undocumented: gpu/vk/vk_draw.cpp:11905 reads it as a text value: `bool warm = gp
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9198` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9254` and 1 more place.
 
 #### `RX_VK_OCC_REAL` - developer
 
@@ -3835,7 +3875,7 @@ undocumented: gpu/vk/vk_draw.cpp:11905 reads it as a text value: `bool warm = gp
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7923`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7979`.
 
 #### `RX_VK_OLD_DCE` - developer
 
@@ -3995,7 +4035,7 @@ RX_VK_SSBO_DEVICE_ALIGN=1: the device's own, as before (longshot c4e8e2ea) Wheth
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2710` and 5 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2744` and 5 more places.
 
 #### `RX_VK_OT_STALL_TEST` - developer
 
@@ -4125,7 +4165,7 @@ What one pass or dispatch writes and the next reads the game orders itself with 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4689`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4692`.
 
 #### `RX_VK_PER_QUEUE_FENCES` - developer
 
@@ -4165,7 +4205,7 @@ undocumented: gpu/vk/spirv_polish.h:62 (in `EnvMask()`) reads it as a text value
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3461` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3496` and 1 more place.
 
 #### `RX_VK_PRECOPY_US` - developer
 
@@ -4175,7 +4215,7 @@ Most of them are written well before the submit, while the main thread waits for
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3388`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3423`.
 
 #### `RX_VK_PREDICT_MAX_KWORDS` - developer
 
@@ -4185,7 +4225,7 @@ The others, up to 133k words, take 25 s and a few hundred MB. Over RX_VK_PREDICT
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12468` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12527` and 1 more place.
 
 #### `RX_VK_PREDICT_PLAY_FREE_MB` - developer
 
@@ -4195,7 +4235,7 @@ The others, up to 133k words, take 25 s and a few hundred MB. Over RX_VK_PREDICT
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12754`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12813`.
 
 #### `RX_VK_PREDICT_PLAY_GENTLE` - developer
 
@@ -4205,7 +4245,7 @@ The others, up to 133k words, take 25 s and a few hundred MB. Over RX_VK_PREDICT
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12753`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12812`.
 
 #### `RX_VK_PREDICT_PLAY_WORKERS` - developer
 
@@ -4215,7 +4255,7 @@ The others, up to 133k words, take 25 s and a few hundred MB. Over RX_VK_PREDICT
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12876`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12935`.
 
 #### `RX_VK_PREDICT_RESERVE_MB` - developer
 
@@ -4225,7 +4265,7 @@ Over RX_VK_PREDICT_MAX_KWORDS (100: 100k words, v0.4.3; 0: no limit) a program i
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12734`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12793`.
 
 #### `RX_VK_PREDICT_S` - developer
 
@@ -4235,7 +4275,7 @@ Over RX_VK_PREDICT_MAX_KWORDS (100: 100k words, v0.4.3; 0: no limit) a program i
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12724`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12783`.
 
 #### `RX_VK_PREDICT_WAIT_S` - developer
 
@@ -4245,7 +4285,7 @@ Over RX_VK_PREDICT_MAX_KWORDS (100: 100k words, v0.4.3; 0: no limit) a program i
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12748`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12807`.
 
 #### `RX_VK_PREFETCH_CHUNKS` - developer
 
@@ -4255,7 +4295,7 @@ Over RX_VK_PREDICT_MAX_KWORDS (100: 100k words, v0.4.3; 0: no limit) a program i
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5014`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5181`.
 
 #### `RX_VK_PREPARE_AGAIN` - developer
 
@@ -4265,7 +4305,7 @@ Over RX_VK_PREDICT_MAX_KWORDS (100: 100k words, v0.4.3; 0: no limit) a program i
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11523` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11582` and 1 more place.
 
 #### `RX_VK_PREPARE_BACKGROUND` - developer
 
@@ -4275,7 +4315,7 @@ Over RX_VK_PREDICT_MAX_KWORDS (100: 100k words, v0.4.3; 0: no limit) a program i
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11524`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11583`.
 
 #### `RX_VK_PREPARE_WORKERS` - developer
 
@@ -4285,7 +4325,7 @@ Over RX_VK_PREDICT_MAX_KWORDS (100: 100k words, v0.4.3; 0: no limit) a program i
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11626`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11685`.
 
 #### `RX_VK_PRESENTS_AHEAD` - developer
 
@@ -4315,7 +4355,7 @@ What is slow and rare inside (a program or pipeline made, a texture created or u
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_internal.h:831`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_internal.h:846`.
 
 #### `RX_VK_PROF_CAP` - developer
 
@@ -4325,7 +4365,7 @@ What is slow and rare inside (a program or pipeline made, a texture created or u
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_internal.h:870`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_internal.h:885`.
 
 #### `RX_VK_PROF_FINE` - developer
 
@@ -4345,7 +4385,7 @@ With the switch on the log also gives, for the draws and dispatches the dry pass
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1341`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1360`.
 
 #### `RX_VK_PTR_DIAG` - developer
 
@@ -4375,7 +4415,7 @@ With the switch on the log also gives, for the draws and dispatches the dry pass
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5318`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5325`.
 
 #### `RX_VK_PUSH_ALL` - developer
 
@@ -4385,7 +4425,7 @@ Left out as unchanged, Intel drew objects with other objects' matrices: OoT's de
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4974`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4981`.
 
 #### `RX_VK_PUSH_STATE_OLD` - developer
 
@@ -4395,7 +4435,7 @@ Left out as unchanged, Intel drew objects with other objects' matrices: OoT's de
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4975`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4982`.
 
 #### `RX_VK_QUEUE_PRIO` - developer
 
@@ -4445,7 +4485,7 @@ Forced late job, Kakariko standing still, order thread on, no pacing: 65 delays,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:373`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:563`.
 
 #### `RX_VK_RB_EARLY` - developer
 
@@ -4455,7 +4495,7 @@ Forced late job, Kakariko standing still, order thread on, no pacing: 65 delays,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbearly.cpp:23`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbearly.cpp:24`.
 
 #### `RX_VK_RB_EARLY_PREV` - developer
 
@@ -4465,7 +4505,7 @@ Forced late job, Kakariko standing still, order thread on, no pacing: 65 delays,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbearly.cpp:112`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbearly.cpp:107`.
 
 #### `RX_VK_RB_EARLY_SPLIT` - developer
 
@@ -4475,17 +4515,17 @@ Forced late job, Kakariko standing still, order thread on, no pacing: 65 delays,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbearly.cpp:284`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbearly.cpp:279`.
 
 #### `RX_VK_RB_EARLY_STALL_MS` - developer
 
-(ORDER2) RX_VK_RB_EARLY_STALL_MS=<ms> (0 off): a read whose own copy is not there within that time (the replay stalled behind uploads or a long job, a zone's load) takes the range's previous copy at once instead of waiting: one frame of last frame's culling results against a hitch of tens of ms.
+(ORDER2) RX_VK_RB_EARLY_STALL_MS=<ms> (default 8 since GATE3, owner's OK on 9 Dec: 3 to 7 times fewer read-back hitches over 50 ms on the warp tour, at the price of about 3 one-frame lighting steps per tour at zone arrivals; 0 off): a read whose own copy is not there within that time (the replay stalled behind uploads or a long job, a zone's load) takes the range's previous copy at once instead of waiting: one frame of last frame's culling results against a hitch of tens of ms.
 
 **Values:** a whole number. **Default:** the engine's own value.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbearly.cpp:305`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbearly.cpp:300`.
 
 #### `RX_VK_RB_EARLY_WAIT_MS` - developer
 
@@ -4495,7 +4535,7 @@ Forced late job, Kakariko standing still, order thread on, no pacing: 65 delays,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbearly.cpp:23`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbearly.cpp:24`.
 
 #### `RX_VK_RB_PROF` - developer
 
@@ -4515,7 +4555,7 @@ Forced late job, Kakariko standing still, order thread on, no pacing: 65 delays,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:148`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:176`.
 
 #### `RX_VK_RB_RANGES` - developer
 
@@ -4525,7 +4565,7 @@ Forced late job, Kakariko standing still, order thread on, no pacing: 65 delays,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7257`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7627`.
 
 #### `RX_VK_RB_WHO` - developer
 
@@ -4535,7 +4575,7 @@ Forced late job, Kakariko standing still, order thread on, no pacing: 65 delays,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7405`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7775`.
 
 #### `RX_VK_READBACK_LATE` - developer
 
@@ -4595,7 +4635,7 @@ A replay read of a virtual GPU address (1 TB and up) across a page boundary look
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2617`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2650`.
 
 #### `RX_VK_REAP` - developer
 
@@ -4615,7 +4655,7 @@ A replay read of a virtual GPU address (1 TB and up) across a page boundary look
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13897`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13956`.
 
 #### `RX_VK_REC_END_DROP` - developer
 
@@ -4625,7 +4665,7 @@ A replay read of a virtual GPU address (1 TB and up) across a page boundary look
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4634`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4637`.
 
 #### `RX_VK_REC_WAIT` - developer
 
@@ -4709,13 +4749,13 @@ Ryzen 9 3900X, Kokiri Forest: see the PR. RX_VK_REPLAY_PIN=0: off. (Only preferr
 
 #### `RX_VK_RETIRED_BOUND_AGE` - developer
 
-undocumented: gpu/vk/vk_memory.cpp:8413 (in `retired_bound_settings()`) reads it as a text value: `r.cfg.age = env_u64("RX_VK_RETIRED_BOUND_AGE", 600);`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_memory.cpp:8787 (in `retired_bound_settings()`) reads it as a text value: `r.cfg.age = env_u64("RX_VK_RETIRED_BOUND_AGE", 600);`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8413`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8787`.
 
 #### `RX_VK_RETIRED_BOUND_FLIGHT` - developer
 
@@ -4725,7 +4765,7 @@ undocumented: gpu/vk/vk_memory.cpp:8413 (in `retired_bound_settings()`) reads it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8414`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8788`.
 
 #### `RX_VK_RETIRED_BOUND_MB` - developer
 
@@ -4735,7 +4775,7 @@ undocumented: gpu/vk/vk_memory.cpp:8413 (in `retired_bound_settings()`) reads it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8403`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8777`.
 
 #### `RX_VK_RETIRED_BOUND_OVERLAP_MB` - developer
 
@@ -4745,7 +4785,7 @@ undocumented: gpu/vk/vk_memory.cpp:8413 (in `retired_bound_settings()`) reads it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8410`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8784`.
 
 #### `RX_VK_RETIRED_BOUND_STEP` - developer
 
@@ -4755,7 +4795,7 @@ undocumented: gpu/vk/vk_memory.cpp:8413 (in `retired_bound_settings()`) reads it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8412`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8786`.
 
 #### `RX_VK_RETIRED_COMPACT` - developer
 
@@ -4765,7 +4805,7 @@ undocumented: gpu/vk/vk_memory.cpp:8413 (in `retired_bound_settings()`) reads it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6484`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6838`.
 
 #### `RX_VK_RETIRE_STRESS` - developer
 
@@ -4775,7 +4815,7 @@ undocumented: gpu/vk/vk_memory.cpp:8413 (in `retired_bound_settings()`) reads it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9121`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9500`.
 
 #### `RX_VK_RETIRE_STRESS_N` - developer
 
@@ -4785,7 +4825,7 @@ undocumented: gpu/vk/vk_memory.cpp:8413 (in `retired_bound_settings()`) reads it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9122`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9501`.
 
 #### `RX_VK_REUPLOAD_DIM` - developer
 
@@ -4795,7 +4835,7 @@ undocumented: gpu/vk/vk_memory.cpp:8413 (in `retired_bound_settings()`) reads it
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5219` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5222` and 1 more place.
 
 #### `RX_VK_REUPLOAD_OWN` - developer
 
@@ -4805,7 +4845,7 @@ A texture's re-upload reads every page of its storage the submit-time capture ke
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2751`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2785`.
 
 #### `RX_VK_ROBUST` - developer
 
@@ -4825,7 +4865,7 @@ A texture's re-upload reads every page of its storage the submit-time capture ke
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5268`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5271`.
 
 #### `RX_VK_SAMPLER_CACHE` - developer
 
@@ -4905,7 +4945,7 @@ Each texture of each draw found its sampler through reg_mu, a copy of the regist
 
 **When a player would use it:** The same Steam Deck freeze, with the models of the program left out instead (a workaround: key models go missing).
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9744`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9803`.
 
 #### `RX_VK_SKIP_FILE` - developer
 
@@ -4925,7 +4965,7 @@ Each texture of each draw found its sampler through reg_mu, a copy of the regist
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9777`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9836`.
 
 #### `RX_VK_SLOW_LINK_GBPS` - developer
 
@@ -4935,7 +4975,7 @@ Guest memory then holds those pages' GPU words up to RX_VK_WB_LAZY_FRAMES frames
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:963` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:982` and 1 more place.
 
 #### `RX_VK_SMALL_PREFIX` - developer
 
@@ -4975,7 +5015,7 @@ A submission cut into parts (`RX_VK_CHUNK`): 1 each part writes the uniform upda
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7342`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7345`.
 
 #### `RX_VK_STAGING_HOST` - developer
 
@@ -4995,7 +5035,7 @@ A submission cut into parts (`RX_VK_CHUNK`): 1 each part writes the uniform upda
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7334`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7337`.
 
 #### `RX_VK_STAGING_KEEP_MB` - developer
 
@@ -5005,7 +5045,7 @@ A scene change makes the ones it needs again. RX_VK_STAGING_KEEP_MB=256: as befo
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7320`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7323`.
 
 #### `RX_VK_STALE_ALIAS` - developer
 
@@ -5015,7 +5055,7 @@ A scene change makes the ones it needs again. RX_VK_STAGING_KEEP_MB=256: as befo
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7019`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7022`.
 
 #### `RX_VK_STALE_HEAD_EXACT` - developer
 
@@ -5055,7 +5095,7 @@ A scene change makes the ones it needs again. RX_VK_STAGING_KEEP_MB=256: as befo
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4385` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4551` and 1 more place.
 
 #### `RX_VK_STARTUP_SCREEN` - developer
 
@@ -5085,7 +5125,7 @@ A scene change makes the ones it needs again. RX_VK_STAGING_KEEP_MB=256: as befo
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12246`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12305`.
 
 #### `RX_VK_START_TRIM_SCOPE` - developer
 
@@ -5095,7 +5135,7 @@ A scene change makes the ones it needs again. RX_VK_STAGING_KEEP_MB=256: as befo
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12247`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12306`.
 
 #### `RX_VK_STATE_LIST_DIAG` - developer
 
@@ -5115,7 +5155,7 @@ A scene change makes the ones it needs again. RX_VK_STAGING_KEEP_MB=256: as befo
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9826`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9885`.
 
 #### `RX_VK_STORM_HOLD` - developer
 
@@ -5235,7 +5275,7 @@ While the storm hold is on, n workers translate: the base ones (a third of the h
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6814`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6869`.
 
 #### `RX_VK_STREAM_MB` - developer
 
@@ -5295,7 +5335,7 @@ That is state shared with them that has no protection yet (docs/native-engine/re
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:195` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:202` and 1 more place.
 
 #### `RX_VK_TABLE_NOW` - developer
 
@@ -5305,7 +5345,7 @@ That is state shared with them that has no protection yet (docs/native-engine/re
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:755`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:774`.
 
 #### `RX_VK_TEMPORAL_CUT` - developer
 
@@ -5345,7 +5385,7 @@ A wait that is not served after a slice (250 ms) asks wait_net_catch (below, wit
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12153`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12212`.
 
 #### `RX_VK_TEST_SLOW_PIPELINE` - developer
 
@@ -5355,7 +5395,7 @@ A wait that is not served after a slice (250 ms) asks wait_net_catch (below, wit
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12758`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12817`.
 
 #### `RX_VK_THREAD_PRIO` - developer
 
@@ -5405,7 +5445,7 @@ RX_VK_TL=<present>, or RX_VK_TL_S=<seconds after the first present> (the window 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4907` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5074` and 1 more place.
 
 #### `RX_VK_TL_S` - developer
 
@@ -5425,7 +5465,7 @@ RX_VK_TL=<present>, or RX_VK_TL_S=<seconds after the first present> (the window 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6395`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6398`.
 
 #### `RX_VK_TRACK_BOOL` - developer
 
@@ -5495,7 +5535,7 @@ Whether uniform buffers are copied into the stream as submitted (RX_VK_UB_SNAPSH
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:3905`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:3912`.
 
 #### `RX_VK_UB_WORD_HASH` - developer
 
@@ -5545,7 +5585,7 @@ Where that would grow it by more than a quarter, or past the scratch, it stays R
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10476`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10535`.
 
 #### `RX_VK_VERIFY_DIM` - developer
 
@@ -5555,7 +5595,7 @@ Where that would grow it by more than a quarter, or past the scratch, it stays R
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:590` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:609` and 1 more place.
 
 #### `RX_VK_VRS` - developer
 
@@ -5565,7 +5605,7 @@ Where that would grow it by more than a quarter, or past the scratch, it stays R
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6142` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6193` and 1 more place.
 
 #### `RX_VK_VRS_MIN_W` - developer
 
@@ -5575,7 +5615,7 @@ Where that would grow it by more than a quarter, or past the scratch, it stays R
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6142`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6193`.
 
 #### `RX_VK_WAIT_HOLD_US` - developer
 
@@ -5615,7 +5655,7 @@ RX_VK_WAIT_OWN=1 / 0 turns the wait on / off on any GPU; setting RX_VK_WAIT_GPU 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11645`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11704`.
 
 #### `RX_VK_WARM_VARIANTS` - developer
 
@@ -5625,7 +5665,7 @@ RX_VK_WAIT_OWN=1 / 0 turns the wait on / off on any GPU; setting RX_VK_WAIT_GPU 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11635`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11694`.
 
 #### `RX_VK_WARP_WIDE` - developer
 
@@ -5675,7 +5715,7 @@ RX_VK_WRITE_LIVE=0: not looked up, as then (said once in the log either way) (20
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:10234`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:10761`.
 
 #### `RX_VK_XESS` - developer
 
@@ -5983,7 +6023,7 @@ undocumented: gpu/render/rx_shader.cpp:282 (in `stage_hash()`) reads it as an on
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6302`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6353`.
 
 #### `RX_VK_DRY_PROGRAM_CACHE` - developer
 
@@ -5993,7 +6033,7 @@ undocumented: gpu/render/rx_shader.cpp:282 (in `stage_hash()`) reads it as an on
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13602`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13661`.
 
 #### `RX_VK_DYN_PROG_KEY` - developer
 
@@ -6003,7 +6043,7 @@ undocumented: gpu/render/rx_shader.cpp:282 (in `stage_hash()`) reads it as an on
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6118`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6169`.
 
 #### `RX_VK_NO_PROGRAM_CACHE` - player
 
@@ -6053,7 +6093,7 @@ The fetch is made under a Windows exception guard on Intel's Windows driver (RX_
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13972`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:14031`.
 
 #### `RX_VK_PCACHE_MAX_MB` - developer
 
@@ -6083,7 +6123,7 @@ The pipeline cache's saves in play: `1` (default) only when the free physical me
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:14047`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:14106`.
 
 #### `RX_VK_PCACHE_RELEASE` - developer
 
@@ -6103,7 +6143,7 @@ The pipeline cache's saves in play: `1` (default) only when the free physical me
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:14194`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:14252`.
 
 #### `RX_VK_PEEK_PROG` - developer
 
@@ -6113,7 +6153,7 @@ The pipeline cache's saves in play: `1` (default) only when the free physical me
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4622`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4629`.
 
 #### `RX_VK_PIPE_BY_PROGRAM` - developer
 
@@ -6153,7 +6193,7 @@ A draw whose pipeline is not ready waits for it, instead of being left out when 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9774`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9833`.
 
 #### `RX_VK_PIPE_WAIT_FRESH` - developer
 
@@ -6163,7 +6203,7 @@ A draw whose pipeline is not ready waits for it, instead of being left out when 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9875`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9934`.
 
 #### `RX_VK_PRECOMPILE` - developer
 
@@ -6173,7 +6213,7 @@ The shader preparation before the title off or on (on in builds made with `RX_RE
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11333`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11392`.
 
 #### `RX_VK_PRECOMPILE_COMPUTES` - developer
 
@@ -6183,7 +6223,7 @@ The shader preparation before the title off or on (on in builds made with `RX_RE
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12439`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12498`.
 
 #### `RX_VK_PRECOMPILE_FALLBACKS` - developer
 
@@ -6193,7 +6233,7 @@ The shader preparation before the title off or on (on in builds made with `RX_RE
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11653`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11712`.
 
 #### `RX_VK_PRECOMPILE_SAVE_S` - developer
 
@@ -6203,7 +6243,7 @@ The shader preparation before the title off or on (on in builds made with `RX_RE
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12330`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12389`.
 
 #### `RX_VK_PRECOMPILE_STALL_S` - developer
 
@@ -6213,7 +6253,7 @@ The shader preparation before the title off or on (on in builds made with `RX_RE
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12606`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12665`.
 
 #### `RX_VK_PRECOMPILE_WAIT` - developer
 
@@ -6223,7 +6263,7 @@ The shader preparation before the title off or on (on in builds made with `RX_RE
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12175`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12234`.
 
 #### `RX_VK_PROGRAM_CACHE_RAW` - developer
 
@@ -6253,7 +6293,7 @@ Leaves out the draws of these programs (default `53509044401d78d2`; `-` leaves o
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9690` and 2 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9749` and 2 more places.
 
 #### `__GL_SHADER_DISK_CACHE_PATH` - developer
 
@@ -6295,17 +6335,17 @@ A lift without the option never asks: MXCSR is left alone, as before. HOS_FPCR_S
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:627`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:784`.
 
 #### `HOS_NVN_SYNC_BLOCK` - developer
 
-undocumented: host/nvn_native.c:1354 reads it as an on/off switch: `if (block < 0) block = getenv("HOS_NVN_SYNC_BLOCK") != NULL;`. No comment in the source says what it changes.
+undocumented: host/nvn_native.c:1363 reads it as an on/off switch: `if (block < 0) block = getenv("HOS_NVN_SYNC_BLOCK") != NULL;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1354`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1363`.
 
 #### `HOS_SYNC_REHASH_OLD` - developer
 
@@ -6315,17 +6355,17 @@ HOS_SYNC_REHASH_OLD=1: the rehash reads each object's kind to tell live from tom
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:168`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:175`.
 
 #### `HOS_SYNC_TABLE_LOCK` - developer
 
-undocumented: host/nn_os_sync.c:316 (in `obj_lookup()`) reads it as an on/off switch: `if (locked_reads < 0) locked_reads = getenv("HOS_SYNC_TABLE_LOCK") != NULL;`. No comment in the source says what it changes.
+undocumented: host/nn_os_sync.c:323 (in `obj_lookup()`) reads it as an on/off switch: `if (locked_reads < 0) locked_reads = getenv("HOS_SYNC_TABLE_LOCK") != NULL;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:316`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:323`.
 
 #### `RX_BARRIER_ENDS_PASS` - developer
 
@@ -6479,13 +6519,13 @@ New programs are translated by two workers while the draws that need them are sk
 
 #### `RX_VK_BARRIER_AUDIT` - developer
 
-Whether a barrier before this pass (and the draw it is about to record, which samples tex[0..ns)) may be left out. The audit counts what it found either way (RX_VK_BARRIER_AUDIT=1), the elision is RX_VK_BARRIER_HAZARD's bit 2.
+Whether a barrier before this pass (and the draw it is about to record, which samples tex[0..ns)) may be left out. The audit counts what it found either way (RX_VK_BARRIER_AUDIT=1), the elision is RX_VK_BARRIER_HAZARD's bit 2. (GATE2) The mask is 3 by default (bit 1 folds the game's own barriers into the next one, bit 2 leaves a pass start's out; exact, checked on the 5070 and the 3050); RX_VK_BARRIER_HAZARD=0 is the old default, off.
 
 **Values:** on or off (0, false, off, no and empty are off); the description names `0`, `1`. **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4505`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4508`.
 
 #### `RX_VK_BARRIER_DEDUPE_OFF` - developer
 
@@ -6495,7 +6535,7 @@ The game's own barrier (end of a pass), then the next pass's start barrier, then
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4645`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4648`.
 
 #### `RX_VK_BARRIER_DEDUPE_PAR` - developer
 
@@ -6509,23 +6549,23 @@ The game's own barrier (end of a pass), then the next pass's start barrier, then
 
 #### `RX_VK_BARRIER_EVERY_DRAW` - developer
 
-undocumented: gpu/vk/vk_draw.cpp:10086 (in `draw()`) reads it as an on/off switch: `static const bool barrier_every = getenv("RX_VK_BARRIER_EVERY_DRAW") != nullptr;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_draw.cpp:10145 (in `draw()`) reads it as an on/off switch: `static const bool barrier_every = getenv("RX_VK_BARRIER_EVERY_DRAW") != nullptr;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10086`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10145`.
 
 #### `RX_VK_BARRIER_HAZARD` - developer
 
-Whether a barrier before this pass (and the draw it is about to record, which samples tex[0..ns)) may be left out. The audit counts what it found either way (RX_VK_BARRIER_AUDIT=1), the elision is RX_VK_BARRIER_HAZARD's bit 2.
+Whether a barrier before this pass (and the draw it is about to record, which samples tex[0..ns)) may be left out. The audit counts what it found either way (RX_VK_BARRIER_AUDIT=1), the elision is RX_VK_BARRIER_HAZARD's bit 2. (GATE2) The mask is 3 by default (bit 1 folds the game's own barriers into the next one, bit 2 leaves a pass start's out; exact, checked on the 5070 and the 3050); RX_VK_BARRIER_HAZARD=0 is the old default, off.
 
-**Values:** a whole number (`1` in the description). **Default:** 0.
+**Values:** a whole number (`1`, `0` in the description). **Default:** 3.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4448`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4450`.
 
 #### `RX_VK_BARRIER_TRUST` - developer
 
@@ -6575,7 +6615,7 @@ On one-at-a-time compute builds (Intel by default, `RX_VK_COMPUTE_SERIAL`): a di
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13196`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13255`.
 
 #### `RX_VK_DISPATCH_TRUST` - developer
 
@@ -6585,7 +6625,7 @@ What one pass or dispatch writes and the next reads the game orders itself with 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4704`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4707`.
 
 #### `RX_VK_DRAW_DESCCMP` - developer
 
@@ -6595,7 +6635,7 @@ What one pass or dispatch writes and the next reads the game orders itself with 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9492`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9548`.
 
 #### `RX_VK_DRAW_EXCL` - developer
 
@@ -6605,7 +6645,7 @@ What one pass or dispatch writes and the next reads the game orders itself with 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2287`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2306`.
 
 #### `RX_VK_DRAW_FRONT_UNLOCKED` - developer
 
@@ -6615,17 +6655,17 @@ What one pass or dispatch writes and the next reads the game orders itself with 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9310`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9366`.
 
 #### `RX_VK_DRAW_HPTR` - developer
 
-undocumented: gpu/vk/vk_draw.cpp:4348 (in `build_descriptors()`) reads it as an on/off switch: `static const bool hptr_on = !getenv("RX_VK_DRAW_HPTR") || !env_value_off(getenv("RX_VK_DRAW_HPTR"));`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_draw.cpp:4355 (in `build_descriptors()`) reads it as an on/off switch: `static const bool hptr_on = !getenv("RX_VK_DRAW_HPTR") || !env_value_off(getenv("RX_VK_DRAW_HPTR"));`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** on (unless set to 0, false, off or no).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4348`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4355`.
 
 #### `RX_VK_DRAW_LAZY` - developer
 
@@ -6635,7 +6675,7 @@ undocumented: gpu/vk/vk_draw.cpp:4348 (in `build_descriptors()`) reads it as an 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9781`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9840`.
 
 #### `RX_VK_DRAW_LOOKUP_TIME` - developer
 
@@ -6645,7 +6685,7 @@ undocumented: gpu/vk/vk_draw.cpp:4348 (in `build_descriptors()`) reads it as an 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9314`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9370`.
 
 #### `RX_VK_DRAW_PIPEFAST` - developer
 
@@ -6665,7 +6705,7 @@ Switch on: 41 % of the draws (798,975 of 1,953,337) are answered without the loc
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9319`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9375`.
 
 #### `RX_VK_FLUSH_UNCACHED` - developer
 
@@ -6675,7 +6715,7 @@ Switch on: 41 % of the draws (798,975 of 1,953,337) are answered without the loc
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5847`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5850`.
 
 #### `RX_VK_FOLLOW_MESH` - developer
 
@@ -6699,9 +6739,9 @@ The mesh fallback** (RX_VK_FORCE_MESH_FALLBACK=1) costs the same in the prepare 
 
 #### `RX_VK_GAME_BARRIER_NARROW` - developer
 
-(TICK-057, RX_VK_GAME_BARRIER_NARROW=1) the game's barrier with only ORDER_FRAGMENTS / ORDER_FRAGMENTS_TILED and INVALIDATE_TEXTURE (0x12 87 times a frame at the Market; 0x2, 0x4, 0x6, 0x14, 0x16): on the console the fragments after it wait for the work before it, and the rest of the pipeline goes on. All the work before, made visible to the fragment-side stages after (texture reads included); vertex, task, mesh and compute stages after it do not wait. ORDER_PRIMITIVES (0x1; 0x11 52 a frame) orders every stage of the work after it: a full barrier by its definition, kept.
+(TICK-057, RX_VK_GAME_BARRIER_NARROW, on by default: =0 turns it off) the game's barrier with only ORDER_FRAGMENTS / ORDER_FRAGMENTS_TILED and INVALIDATE_TEXTURE (0x12 87 times a frame at the Market; 0x2, 0x4, 0x6, 0x14, 0x16): on the console the fragments after it wait for the work before it, and the rest of the pipeline goes on. All the work before, made visible to the fragment-side stages after (texture reads included); vertex, task, mesh and compute stages after it do not wait. ORDER_PRIMITIVES (0x1; 0x11 52 a frame) orders every stage of the work after it: a full barrier by its definition, kept.
 
-**Values:** on or off (0, false, off, no and empty are off); the description names `1`. **Default:** off (unset).
+**Values:** text (`0` named). **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
@@ -6725,7 +6765,7 @@ A new driver's start (the cache's data refused) precompiles them all as before. 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12434`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12493`.
 
 #### `RX_VK_LAZY_COMPUTE_WARM` - developer
 
@@ -6735,7 +6775,7 @@ The lazy compute start (`RX_VK_LAZY_COMPUTE`, on once the pipeline cache loads) 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12444`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:12503`.
 
 #### `RX_VK_MESH_ARGS` - developer
 
@@ -6745,7 +6785,7 @@ The lazy compute start (`RX_VK_LAZY_COMPUTE`, on once the pipeline cache loads) 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8404` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8460` and 1 more place.
 
 #### `RX_VK_MESH_CONV` - developer
 
@@ -6755,17 +6795,17 @@ RX_VK_MESH_CONV=0/1/2 (default 2): 0 converts each indirect mesh draw's argument
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8387`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8443`.
 
 #### `RX_VK_MESH_COUNT_WORD` - developer
 
-undocumented: gpu/vk/vk_draw.cpp:10104 (in `draw()`) reads it as a number: `static const uint32_t word = getenv("RX_VK_MESH_COUNT_WORD") ? (uint32_t)atoi(getenv("RX_VK_MESH_COUNT_WORD")) : 0;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_draw.cpp:10163 (in `draw()`) reads it as a number: `static const uint32_t word = getenv("RX_VK_MESH_COUNT_WORD") ? (uint32_t)atoi(getenv("RX_VK_MESH_COUNT_WORD")) : 0;`. No comment in the source says what it changes.
 
 **Values:** a whole number. **Default:** 0.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10104`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10163`.
 
 #### `RX_VK_MESH_CS_HOIST_MIN` - developer
 
@@ -6795,7 +6835,7 @@ undocumented: gpu/vk/vk_draw.cpp:10104 (in `draw()`) reads it as a number: `stat
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10149`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10208`.
 
 #### `RX_VK_MESH_G3` - player
 
@@ -6815,7 +6855,7 @@ Before each, outside the pass, its records go to a ring as {count, 1, 1} (a fill
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8399`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8455`.
 
 #### `RX_VK_MESH_IND_RAW` - developer
 
@@ -6825,7 +6865,7 @@ Before each, outside the pass, its records go to a ring as {count, 1, 1} (a fill
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8408`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8464`.
 
 #### `RX_VK_MESH_NOCULL` - player
 
@@ -6915,7 +6955,7 @@ Not seen: shader stores through the guest page table past what a binding or a ba
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6783`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7139`.
 
 #### `RX_VK_MSYNC_DIFF_GROUP` - developer
 
@@ -6925,7 +6965,7 @@ RX_VK_MSYNC_DIFF=0: off (whole pages, as before), 1: hashed and counted but whol
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6815`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7171`.
 
 #### `RX_VK_MSYNC_FAST` - developer
 
@@ -6935,7 +6975,7 @@ RX_VK_MSYNC_DIFF=0: off (whole pages, as before), 1: hashed and counted but whol
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6880` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7236` and 1 more place.
 
 #### `RX_VK_MSYNC_SCATTER` - developer
 
@@ -6945,7 +6985,7 @@ RX_VK_MSYNC_DIFF=0: off (whole pages, as before), 1: hashed and counted but whol
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6590`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6946`.
 
 #### `RX_VK_NO_DISPATCH_ORDER` - developer
 
@@ -6955,7 +6995,7 @@ RX_VK_MSYNC_DIFF=0: off (whole pages, as before), 1: hashed and counted but whol
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13360`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13419`.
 
 #### `RX_VK_NO_DRAW_PARAMS` - developer
 
@@ -6975,7 +7015,7 @@ NVN's draw macros put the draw's base vertex, base instance and draw index in th
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9673`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9732`.
 
 #### `RX_VK_NO_MESH_FALLBACK` - developer
 
@@ -7005,7 +7045,7 @@ RX_VK_NO_VMAP_FLUSH=1: off.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5740`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5743`.
 
 #### `RX_VK_OLD_MESH_LOAD` - developer
 
@@ -7025,7 +7065,7 @@ On NVIDIA by default (the game's barriers were placed for an NVIDIA GPU), off on
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4747`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4750`.
 
 #### `RX_VK_PICK_BIND_GEN` - developer
 
@@ -7035,7 +7075,7 @@ On NVIDIA by default (the game's barriers were placed for an NVIDIA GPU), off on
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9358` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9414` and 1 more place.
 
 #### `RX_VK_SEG_BEFORE_DRAW` - developer
 
@@ -7065,7 +7105,7 @@ A dispatch over 2 ms is logged, 60 times, and only while RX_VK_SLOW_DISPATCH is 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10584`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10643`.
 
 #### `RX_VK_SPLIT_BEFORE_DRAW` - player
 
@@ -7095,7 +7135,7 @@ Storage buffers bound and translated at the device's own `minStorageBufferOffset
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4452`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4459`.
 
 #### `RX_VK_SSBO_WIDE` - developer
 
@@ -7105,7 +7145,7 @@ Storage buffers bound and translated at the device's own `minStorageBufferOffset
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4463`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4470`.
 
 #### `RX_VK_SYNC_HONEST` - developer
 
@@ -7125,7 +7165,7 @@ Submission value (or a recording's own) -> the recording that finished it a reco
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1569`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1588`.
 
 #### `RX_VK_SYNC_PIPELINES` - developer
 
@@ -7185,11 +7225,11 @@ The pipeline entry of a draw (a new one is queued for a worker; RX_VK_SYNC_PIPEL
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4616`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4619`.
 
 ## Memory and textures
 
-259 switches of textures, VRAM, mirrors, guest memory and write-backs.
+266 switches of textures, VRAM, mirrors, guest memory and write-backs.
 
 ### Textures, uploads and write-backs
 
@@ -7511,7 +7551,7 @@ The ASTC staging past the storage's end is left as an earlier upload had it. By 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5077`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5080`.
 
 #### `RX_VK_BC_DISK_MB` - developer
 
@@ -7681,7 +7721,7 @@ A texture's first upload reads every page of its storage the submit-time capture
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2729`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2763`.
 
 #### `RX_VK_IMAGE_BLOCK_MB` - developer
 
@@ -7731,7 +7771,7 @@ The play sessions at 2560x1440 showed 33 blocks of 4224 MB holding 835 images of
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4472`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4638`.
 
 #### `RX_VK_NO_DRAWN_WRITEBACK` - player
 
@@ -7741,7 +7781,7 @@ Small mip-chained textures the GPU drew are not written into guest memory a few 
 
 **When a player would use it:** The ground garbles after some minutes in one area: `=1` stops writing small drawn textures back.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6091`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6094`.
 
 #### `RX_VK_NO_IMAGE_POOL` - developer
 
@@ -7761,7 +7801,7 @@ GPU writes to mirrored pools are not copied back to guest memory (an experiment,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:10584`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:11111`.
 
 #### `RX_VK_TEX_CAPTURE` - developer
 
@@ -7771,7 +7811,7 @@ GPU writes to mirrored pools are not copied back to guest memory (an experiment,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2060`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2079`.
 
 #### `RX_VK_TEX_CAPTURE_MAX_MB` - developer
 
@@ -7781,7 +7821,7 @@ GPU writes to mirrored pools are not copied back to guest memory (an experiment,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5399`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5402`.
 
 #### `RX_VK_TEX_CAPTURE_OFF_FILE` - developer
 
@@ -7791,7 +7831,7 @@ GPU writes to mirrored pools are not copied back to guest memory (an experiment,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In the process environment (or in a file named by `HOS_ENV_FILE`); `hookshot_env.txt` refuses this one. **Read at:** `gpu/vk/vk_memory.cpp:2686`.
+**Set it:** In the process environment (or in a file named by `HOS_ENV_FILE`); `hookshot_env.txt` refuses this one. **Read at:** `gpu/vk/vk_memory.cpp:2720`.
 
 #### `RX_VK_TEX_GET_MEMO` - developer
 
@@ -7801,7 +7841,7 @@ GPU writes to mirrored pools are not copied back to guest memory (an experiment,
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4888`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4891`.
 
 #### `RX_VK_TEX_LOW` - developer
 
@@ -7881,7 +7921,7 @@ OFF by default since v2.0.6: in v2.0.5 an RX 6700 XT's GPU time went from 10-13 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5266`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5269`.
 
 #### `RX_VK_UPLOAD_BUDGET_FRAME_MS` - developer
 
@@ -7891,7 +7931,7 @@ The log's `vk: deferral:` lines say, per present that held any back, how many an
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5155`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5158`.
 
 #### `RX_VK_UPLOAD_BUDGET_MS` - developer
 
@@ -7901,7 +7941,7 @@ The upload budget: once a thread has spent this long uploading textures in a pre
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5142`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5145`.
 
 #### `RX_VK_UPLOAD_BUDGET_SUM` - developer
 
@@ -7911,7 +7951,7 @@ The time is the looking-up thread's own, so the parallel replay's segment worker
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5143`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5146`.
 
 #### `RX_VK_UPLOAD_DEFER_MAX` - developer
 
@@ -7921,7 +7961,7 @@ The time is the looking-up thread's own, so the parallel replay's segment worker
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5148`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5151`.
 
 #### `RX_VK_WB_CPU_WORDS_FAST` - developer
 
@@ -7931,7 +7971,7 @@ The time is the looking-up thread's own, so the parallel replay's segment worker
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6069`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6423`.
 
 #### `RX_VK_WB_DIFF` - developer
 
@@ -7941,7 +7981,7 @@ Write-backs copy every byte again instead of only what changed against a VRAM sh
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9578`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9958`.
 
 #### `RX_VK_WB_EAGER` - developer
 
@@ -7951,17 +7991,17 @@ RX_VK_WB_EAGER=1: all, as before.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5455`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5622`.
 
 #### `RX_VK_WB_GUARD` - developer
 
-ProjectReLink, a diagnostic for RX_VK_WB_LAZY) RX_VK_WB_GUARD=1: who touches a page put off before its write-back ---- A page put off is made PAGE_NOACCESS in the game's address space (the GPU's import has its own view of the pages) until it is written back or no longer put off. The first touch of it faults: counted as a read or a write, with the code that did it, and the page is given back until it is put off again. A READ is the case the write-back put off gets wrong: the CPU saw guest memory without the GPU's words. Not for playing: a system call handed such a page fails instead of faulting. WBL1: the guard is also the mechanism (RX_VK_WB_LAZY_PROTECT, on with RX_VK_WB_LAZY; =0 off): a read of a page put off that nothing announced (no invalidate: OoT's f_812f0fc0 reads GPU results of the 144 MB pools, ProjectReLink's guard found none in its scenes, the 3050's Hyrule Field found ...
+(MEM1: mirror_free and retire_pool: the pages put off go with the mirror or the pool, shadow or not) (MEM1: a page was put off by the touch rule once: the settle has something to look at) (below, with the settle) (below: 1 the page given back, 0 kept armed, -1 not done) ---- (ProjectReLink, a diagnostic for RX_VK_WB_LAZY) RX_VK_WB_GUARD=1: who touches a page put off before its write-back ---- A page put off is made PAGE_NOACCESS in the game's address space (the GPU's import has its own view of the pages) until it is written back or no longer put off. The first touch of it faults: counted as a read or a write, with the code that did it, and the page is given back until it is put off again.
 
 **Values:** on or off (0, false, off, no and empty are off); the description names `0`, `1`. **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5730`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5940`.
 
 #### `RX_VK_WB_GUESS_CHECKED` - developer
 
@@ -7971,7 +8011,7 @@ Now such ranges go through staging and are written by the CPU once the submissio
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7949`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8320`.
 
 #### `RX_VK_WB_GUESS_GPU` - developer
 
@@ -7981,7 +8021,7 @@ The CPU-staged path stays for pools without an import. RX_VK_WB_GUESS_GPU=0: CRA
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9845`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:10226`.
 
 #### `RX_VK_WB_LAZY` - developer
 
@@ -7991,7 +8031,7 @@ The CPU-staged path stays for pools without an import. RX_VK_WB_GUESS_GPU=0: CRA
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5683`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5850`.
 
 #### `RX_VK_WB_LAZY_FRAMES` - developer
 
@@ -8001,37 +8041,37 @@ The CPU-staged path stays for pools without an import. RX_VK_WB_GUESS_GPU=0: CRA
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5707`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5879`.
 
 #### `RX_VK_WB_LAZY_HOT` - developer
 
-undocumented: gpu/vk/vk_memory.cpp:10019 (in `wbl_put_off()`) reads it as an on/off switch: `static const uint32_t hot_need = wb_defer::hot_frames(getenv("RX_VK_WB_LAZY_HOT"));`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_memory.cpp:10429 (in `wbl_put_off()`) reads it as an on/off switch: `static const uint32_t hot_need = wb_defer::hot_frames(getenv("RX_VK_WB_LAZY_HOT"));`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:10019`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:10429`.
 
 #### `RX_VK_WB_LAZY_MIN_KB` - developer
 
-undocumented: gpu/vk/vk_memory.cpp:10016 (in `wbl_put_off()`) reads it as an on/off switch: `static const uint64_t min_run = wb_defer::min_run_bytes(getenv("RX_VK_WB_LAZY_MIN_KB"));`. No comment in the source says what it changes.
+(MEM1 round 3, RX_VK_WB_TOUCH: the quiet rule as WB_LAZY has it (RX_VK_WB_LAZY_QUIET, 120): round 2 without it put off the pages the CPU writes too, and their faults taught 4 MB regions as shared: 25.7-29.8 MB a frame written back against 18.9 with it. RX_VK_WB_TOUCH_QUIET=<frames>: the touch's own (0: none, round 2's mode)).
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:10016`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:10422`.
 
 #### `RX_VK_WB_LAZY_OWN` - developer
 
-undocumented: gpu/vk/vk_memory.cpp:5716 (in `wbl_flush_own()`) reads it as an on/off switch: `static const bool on = getenv("RX_VK_WB_LAZY_OWN") && atoi(getenv("RX_VK_WB_LAZY_OWN")) != 0;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_memory.cpp:5888 (in `wbl_flush_own()`) reads it as an on/off switch: `static const bool on = getenv("RX_VK_WB_LAZY_OWN") && atoi(getenv("RX_VK_WB_LAZY_OWN")) != 0;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off); the description names `0`. **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5716`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5888`.
 
 #### `RX_VK_WB_LAZY_PROTECT` - developer
 
@@ -8041,7 +8081,7 @@ Not for playing: a system call handed such a page fails instead of faulting. WBL
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5735`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5945`.
 
 #### `RX_VK_WB_LAZY_QUIET` - developer
 
@@ -8051,17 +8091,17 @@ Not for playing: a system call handed such a page fails instead of faulting. WBL
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5712`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5884`.
 
 #### `RX_VK_WB_LAZY_REGION_KB` - developer
 
-undocumented: gpu/vk/vk_memory.cpp:5798 (in `wbl_guard_handler()`) reads it as an on/off switch: `static const uint64_t region = wb_defer::region_bytes(getenv("RX_VK_WB_LAZY_REGION_KB"));`. No comment in the source says what it changes.
+(MEM1 round 3, RX_VK_WB_TOUCH: the unit taught shared around a touched page, RX_VK_WB_TOUCH_LEARN_KB (default the WB_LAZY region, 4096); the guard itself is a page).
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5798` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6027` and 2 more places.
 
 #### `RX_VK_WB_LAZY_SETTLE` - developer
 
@@ -8071,7 +8111,7 @@ One wait a call, however many pages and pools, and none when no page of the rang
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5795` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6090` and 1 more place.
 
 #### `RX_VK_WB_MAX_KB` - player
 
@@ -8081,7 +8121,17 @@ One wait a call, however many pages and pools, and none when no page of the rang
 
 **When a player would use it:** Low frame rate in Hyrule Field from copying large GPU-written buffers the CPU never reads: `=1024` copies only the small results back.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8177`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8550`.
+
+#### `RX_VK_WB_OWN_STAMP` - developer
+
+(MEM1; on with `RX_VK_WB_TOUCH`, else off) The "CPU wrote it lately" rule of `RX_VK_WB_LAZY` ignores the GPU's own binding stamps (`vk_draw.cpp memory_stamp_gpu`): without it every page the GPU writes looked CPU-written at the next sync, and nothing was put off (the 960M in Market: 744-873 pages a frame "not put off", 0 put off).
+
+**Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5914`.
 
 #### `RX_VK_WB_POOL_EAGER` - developer
 
@@ -8091,7 +8141,7 @@ One wait a call, however many pages and pools, and none when no page of the rang
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5476`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5643`.
 
 #### `RX_VK_WB_REPORTS` - developer
 
@@ -8101,7 +8151,7 @@ One wait a call, however many pages and pools, and none when no page of the rang
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6356`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6710`.
 
 #### `RX_VK_WB_SHADOW_MB` - developer
 
@@ -8111,7 +8161,7 @@ One wait a call, however many pages and pools, and none when no page of the rang
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9597`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9978`.
 
 #### `RX_VK_WB_SHADOW_SYNC` - developer
 
@@ -8121,7 +8171,7 @@ One wait a call, however many pages and pools, and none when no page of the rang
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9733`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:10114`.
 
 #### `RX_VK_WB_SMALL_EAGER_KB` - developer
 
@@ -8131,7 +8181,67 @@ Now the first CPU write to a page of a game pool makes the pool eager, as the co
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5470`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5637`.
+
+#### `RX_VK_WB_TOUCH` - developer
+
+The "CPU wrote it lately" rule as `RX_VK_WB_LAZY_QUIET` has it (`RX_VK_WB_TOUCH_QUIET=<frames>`: its own; 0: none, every page the GPU writes put off). A fault teaches `RX_VK_WB_TOUCH_LEARN_KB` (default the WB_LAZY region, 4096) around the touched page as shared; the guard is a 4 KB page. A pool with more than `RX_VK_WB_TOUCH_PROMOTE` (32; 0 never; the first faults of a pool, its 4 MB regions learned, count too) faults within `RX_VK_WB_TOUCH_WINDOW` (60) frames goes back to the write-back at the submission's end (logged). The settle waits at most `RX_VK_WB_TOUCH_WAIT_MS` (250) for each lock, else the touch sees guest memory as it is (a STALE touch, counted; the bar is 0).
+
+**Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5896`.
+
+#### `RX_VK_WB_TOUCH_LEARN_KB` - developer
+
+(MEM1 round 3, RX_VK_WB_TOUCH: the unit taught shared around a touched page, RX_VK_WB_TOUCH_LEARN_KB (default the WB_LAZY region, 4096); the guard itself is a page).
+
+**Values:** text. **Default:** the engine's own value.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6311`.
+
+#### `RX_VK_WB_TOUCH_PROMOTE` - developer
+
+A pool with more than `RX_VK_WB_TOUCH_PROMOTE` (32; 0 never; the first faults of a pool, its 4 MB regions learned, count too) faults within `RX_VK_WB_TOUCH_WINDOW` (60) frames goes back to the write-back at the submission's end (logged). The settle waits at most `RX_VK_WB_TOUCH_WAIT_MS` (250) for each lock, else the touch sees guest memory as it is (a STALE touch, counted; the bar is 0). A line every 600 frames: "write-back touch".
+
+**Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5908` and 2 more places.
+
+#### `RX_VK_WB_TOUCH_QUIET` - developer
+
+(MEM1 round 3, RX_VK_WB_TOUCH: the quiet rule as WB_LAZY has it (RX_VK_WB_LAZY_QUIET, 120): round 2 without it put off the pages the CPU writes too, and their faults taught 4 MB regions as shared: 25.7-29.8 MB a frame written back against 18.9 with it. RX_VK_WB_TOUCH_QUIET=<frames>: the touch's own (0: none, round 2's mode)).
+
+**Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:10427`.
+
+#### `RX_VK_WB_TOUCH_WAIT_MS` - developer
+
+The settle waits at most `RX_VK_WB_TOUCH_WAIT_MS` (250) for each lock, else the touch sees guest memory as it is (a STALE touch, counted; the bar is 0). A line every 600 frames: "write-back touch".
+
+**Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:11989`.
+
+#### `RX_VK_WB_TOUCH_WINDOW` - developer
+
+A pool with more than `RX_VK_WB_TOUCH_PROMOTE` (32; 0 never; the first faults of a pool, its 4 MB regions learned, count too) faults within `RX_VK_WB_TOUCH_WINDOW` (60) frames goes back to the write-back at the submission's end (logged). The settle waits at most `RX_VK_WB_TOUCH_WAIT_MS` (250) for each lock, else the touch sees guest memory as it is (a STALE touch, counted; the bar is 0). A line every 600 frames: "write-back touch".
+
+**Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5909` and 2 more places.
 
 #### `RX_VK_ZERO_UPLOAD` - developer
 
@@ -8157,13 +8267,13 @@ A big texture whose whole storage is zero: the image cleared to zero on the GPU,
 
 #### `HOS_LAZY_COMMIT` - developer
 
-undocumented: gpu/vk/vk_memory.cpp:6292 (in `noaccess_ram_on()`) reads it as a text value: `const char* lazy = getenv("HOS_LAZY_COMMIT");`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_memory.cpp:6646 (in `noaccess_ram_on()`) reads it as a text value: `const char* lazy = getenv("HOS_LAZY_COMMIT");`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6292` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6646` and 1 more place.
 
 #### `HOS_POOL_TRAP` - developer
 
@@ -8273,7 +8383,7 @@ Recording copies and command buffer segments come from power-of-two free lists a
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1469`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1478`.
 
 #### `RX_PIXEL_TARGET` - developer
 
@@ -8313,7 +8423,7 @@ Any of the captures' range lists changed: cap_ranges_mu) (and the game's pools u
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1854`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1873`.
 
 #### `RX_VK_CAP_SPARE_AGE` - developer
 
@@ -8323,7 +8433,7 @@ Any of the captures' range lists changed: cap_ranges_mu) (and the game's pools u
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1589`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1608`.
 
 #### `RX_VK_CAP_SPARE_MB` - developer
 
@@ -8333,7 +8443,7 @@ Any of the captures' range lists changed: cap_ranges_mu) (and the game's pools u
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1578`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1597`.
 
 #### `RX_VK_CAP_SPARE_SECS` - developer
 
@@ -8343,7 +8453,7 @@ Any of the captures' range lists changed: cap_ranges_mu) (and the game's pools u
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1599`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1618`.
 
 #### `RX_VK_COMMIT_GROW` - developer
 
@@ -8403,7 +8513,7 @@ The commit the texture cache leaves free before the system's limit (default 2560
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7956`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7959`.
 
 #### `RX_VK_EVICT_NO_FLUSH` - developer
 
@@ -8413,7 +8523,7 @@ The commit the texture cache leaves free before the system's limit (default 2560
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8201`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8204`.
 
 #### `RX_VK_EVICT_OVERWRITTEN_UNUSED` - developer
 
@@ -8423,7 +8533,7 @@ The commit the texture cache leaves free before the system's limit (default 2560
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7925`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7928`.
 
 #### `RX_VK_EVICT_RENDERED` - developer
 
@@ -8433,7 +8543,7 @@ The commit the texture cache leaves free before the system's limit (default 2560
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8142`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8145`.
 
 #### `RX_VK_EVICT_UNFLUSHABLE` - developer
 
@@ -8443,7 +8553,7 @@ The commit the texture cache leaves free before the system's limit (default 2560
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8175`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8178`.
 
 #### `RX_VK_IMAGES_VRAM_ONLY` - developer
 
@@ -8463,7 +8573,7 @@ No VRAM mirrors of the game's memory pools (on for discrete cards); their budget
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5271`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5438`.
 
 #### `RX_VK_MIRROR_DEFER` - developer
 
@@ -8473,7 +8583,7 @@ A segment before it found the mirror in the page table and read it unfilled (hou
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8129`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8502`.
 
 #### `RX_VK_MIRROR_HEAT` - developer
 
@@ -8483,7 +8593,7 @@ The mirrors by heat (`mirrors_by_heat`, `gpu/vk/vk_memory.cpp`), on by default (
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9165`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9544`.
 
 #### `RX_VK_MIRROR_HEAT_CAP_KB` - developer
 
@@ -8493,7 +8603,7 @@ The mirrors by heat (`mirrors_by_heat`, `gpu/vk/vk_memory.cpp`), on by default (
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:164`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:171`.
 
 #### `RX_VK_MIRROR_HOT_MB` - developer
 
@@ -8503,7 +8613,7 @@ The mirrors by heat (`mirrors_by_heat`, `gpu/vk/vk_memory.cpp`), on by default (
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9152`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9531`.
 
 #### `RX_VK_MIRROR_KEEP` - developer
 
@@ -8513,7 +8623,7 @@ The mirrors by heat (`mirrors_by_heat`, `gpu/vk/vk_memory.cpp`), on by default (
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8678`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9054`.
 
 #### `RX_VK_MIRROR_MB` - player
 
@@ -8523,7 +8633,7 @@ No VRAM mirrors of the game's memory pools (on for discrete cards); their budget
 
 **When a player would use it:** Out of VRAM on a card with little memory: `=0` (or `RX_VK_MIRROR=0`) turns the VRAM mirrors off.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5348` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5515` and 1 more place.
 
 #### `RX_VK_MIRROR_SMALL_PCT` - developer
 
@@ -8533,7 +8643,7 @@ The mirrors by heat (`mirrors_by_heat`, `gpu/vk/vk_memory.cpp`), on by default (
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9157`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9536`.
 
 #### `RX_VK_MIRROR_STICKY` - developer
 
@@ -8543,7 +8653,7 @@ The mirrors by heat (`mirrors_by_heat`, `gpu/vk/vk_memory.cpp`), on by default (
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8214`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8588`.
 
 #### `RX_VK_MIRROR_TIGHT` - developer
 
@@ -8553,7 +8663,7 @@ The mirrors by heat (`mirrors_by_heat`, `gpu/vk/vk_memory.cpp`), on by default (
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9337`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9717`.
 
 #### `RX_VK_MIRROR_VRAM_FREE` - developer
 
@@ -8563,7 +8673,7 @@ The mirrors by heat (`mirrors_by_heat`, `gpu/vk/vk_memory.cpp`), on by default (
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8694`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9070`.
 
 #### `RX_VK_NO_EVICT` - developer
 
@@ -8573,17 +8683,17 @@ The mirrors by heat (`mirrors_by_heat`, `gpu/vk/vk_memory.cpp`), on by default (
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7468` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7471` and 1 more place.
 
 #### `RX_VK_POOL_END_IMPORTED` - developer
 
-undocumented: gpu/vk/vk_memory.cpp:7871 (in `guest_span_cached()`) reads it as an on/off switch: `static const bool imported_only = getenv("RX_VK_POOL_END_IMPORTED") != nullptr;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_memory.cpp:8241 (in `guest_span_cached()`) reads it as an on/off switch: `static const bool imported_only = getenv("RX_VK_POOL_END_IMPORTED") != nullptr;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7871` and 2 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8241` and 2 more places.
 
 #### `RX_VK_POOL_FINALIZE` - developer
 
@@ -8593,7 +8703,7 @@ undocumented: gpu/vk/vk_memory.cpp:7871 (in `guest_span_cached()`) reads it as a
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8909`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9288`.
 
 #### `RX_VK_POOL_IDLE` - developer
 
@@ -8613,7 +8723,7 @@ undocumented: gpu/vk/vk_memory.cpp:7871 (in `guest_span_cached()`) reads it as a
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8277`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8651`.
 
 #### `RX_VK_POOL_SHAPES` - developer
 
@@ -8657,13 +8767,13 @@ undocumented: gpu/vk/vk_texture.cpp:520 (in `pool_trim()`) reads it as a number:
 
 #### `RX_VK_PREPARE_COMMIT_MB` - developer
 
-undocumented: gpu/vk/vk_draw.cpp:11670 reads it as a number: `static const unsigned long long reserve = getenv("RX_VK_PREPARE_COMMIT_MB") ? strtoull(getenv("RX_VK_PREPARE_COMMIT_M...`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_draw.cpp:11729 reads it as a number: `static const unsigned long long reserve = getenv("RX_VK_PREPARE_COMMIT_MB") ? strtoull(getenv("RX_VK_PREPARE_COMMIT_M...`. No comment in the source says what it changes.
 
 **Values:** a whole number. **Default:** 3072.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11670`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11729`.
 
 #### `RX_VK_SPARE_FRAMES` - developer
 
@@ -8683,7 +8793,7 @@ undocumented: gpu/vk/vk_draw.cpp:11670 reads it as a number: `static const unsig
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7445`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7448`.
 
 #### `RX_VK_TARGET_BLOCKS` - developer
 
@@ -8703,7 +8813,7 @@ undocumented: gpu/vk/vk_draw.cpp:11670 reads it as a number: `static const unsig
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7012`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7015`.
 
 #### `RX_VK_TARGET_POOL_MB` - developer
 
@@ -8723,7 +8833,7 @@ The render target pool: the most its idle images may hold (by default a twelfth 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5326`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5493`.
 
 #### `RX_VK_VRAM_BUDGET_MB` - developer
 
@@ -8743,7 +8853,7 @@ The texture cache's budget (default 70% of what the driver allows, at most 6 GB)
 
 **When a player would use it:** The texture cache uses too much VRAM: a lower budget in MB.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7476` and 2 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7479` and 2 more places.
 
 #### `RX_VK_VRAM_TARGET_PCT` - developer
 
@@ -8753,7 +8863,7 @@ The texture cache's budget (default 70% of what the driver allows, at most 6 GB)
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7670`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7673`.
 
 ### Guest memory and captures
 
@@ -8905,7 +9015,7 @@ HOS_LARGE_PAGES=1 (experiment): the guest window in 2 MB pages, for fewer TLB mi
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6293` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6647` and 1 more place.
 
 #### `HOS_MEMORY_MB` - developer
 
@@ -9075,7 +9185,7 @@ A fence: the submits made so far. It is reached when they were replayed, as the 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8096`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8468`.
 
 #### `RX_VK_BG_IMPORT` - developer
 
@@ -9085,17 +9195,17 @@ A fence: the submits made so far. It is reached when they were replayed, as the 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7782`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8152`.
 
 #### `RX_VK_CAPTURE` - developer
 
-undocumented: gpu/vk/vk_memory.cpp:1984 (in `capture_on()`) reads it as a text value: `const char* e = getenv("RX_VK_CAPTURE");`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_memory.cpp:2003 (in `capture_on()`) reads it as a text value: `const char* e = getenv("RX_VK_CAPTURE");`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1984` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2003` and 1 more place.
 
 #### `RX_VK_CAPTURE_CLAIM` - developer
 
@@ -9105,7 +9215,7 @@ undocumented: gpu/vk/vk_memory.cpp:1984 (in `capture_on()`) reads it as a text v
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3109` and 2 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3144` and 2 more places.
 
 #### `RX_VK_CAPTURE_DEFER` - developer
 
@@ -9115,7 +9225,7 @@ That wait held the game's thread (~8% of its time at a ~2150-draw scene), so tho
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3379` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3414` and 1 more place.
 
 #### `RX_VK_CAPTURE_DIFF` - developer
 
@@ -9125,7 +9235,7 @@ That wait held the game's thread (~8% of its time at a ~2150-draw scene), so tho
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3914`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3949`.
 
 #### `RX_VK_CAPTURE_EAGER` - developer
 
@@ -9135,7 +9245,7 @@ MK World moves its per-frame data to a new pool every so many frames: the new po
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1858`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1877`.
 
 #### `RX_VK_CAPTURE_GRAN` - developer
 
@@ -9145,7 +9255,7 @@ MK World moves its per-frame data to a new pool every so many frames: the new po
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6805`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7161`.
 
 #### `RX_VK_CAPTURE_HASH` - developer
 
@@ -9155,7 +9265,7 @@ MK World moves its per-frame data to a new pool every so many frames: the new po
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3000`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3035`.
 
 #### `RX_VK_CAPTURE_PRECOPY` - developer
 
@@ -9165,7 +9275,7 @@ MK World moves its per-frame data to a new pool every so many frames: the new po
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3376`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3411`.
 
 #### `RX_VK_CAPTURE_PRIO` - developer
 
@@ -9175,7 +9285,7 @@ MK World moves its per-frame data to a new pool every so many frames: the new po
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3163`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3198`.
 
 #### `RX_VK_CAPTURE_SCAN_SPLIT` - developer
 
@@ -9185,7 +9295,7 @@ MK World moves its per-frame data to a new pool every so many frames: the new po
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3314`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3349`.
 
 #### `RX_VK_CAPTURE_SLACK` - developer
 
@@ -9195,7 +9305,7 @@ That wait held the game's thread (~8% of its time at a ~2150-draw scene), so tho
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3783`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3818`.
 
 #### `RX_VK_CAPTURE_STREAM` - developer
 
@@ -9205,7 +9315,7 @@ That wait held the game's thread (~8% of its time at a ~2150-draw scene), so tho
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2949`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2984`.
 
 #### `RX_VK_CAPTURE_THREADS` - developer
 
@@ -9215,7 +9325,7 @@ A capture's copies: on the submitting thread and two helpers, four from 12 CPU t
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3187` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3222` and 1 more place.
 
 #### `RX_VK_CAPTURE_WAIT` - developer
 
@@ -9225,7 +9335,7 @@ That wait held the game's thread (~8% of its time at a ~2150-draw scene), so tho
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3767`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3802`.
 
 #### `RX_VK_CAPTURE_WAIT_ADAPT` - developer
 
@@ -9235,7 +9345,7 @@ So a fast card no longer blocks up to 250 ms for a few-ms wait, and a slow one r
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4518`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4684`.
 
 #### `RX_VK_CAPTURE_WAIT_K` - developer
 
@@ -9245,7 +9355,7 @@ Here the fixed cut was 250 ms, which already covers ordinary slow frames; this p
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4520`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4686`.
 
 #### `RX_VK_CAPTURE_WAIT_MAX_MS` - developer
 
@@ -9255,7 +9365,7 @@ Here the fixed cut was 250 ms, which already covers ordinary slow frames; this p
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4517` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4683` and 1 more place.
 
 #### `RX_VK_CAPTURE_WHERE` - developer
 
@@ -9265,7 +9375,7 @@ Here the fixed cut was 250 ms, which already covers ordinary slow frames; this p
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3816`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:3851`.
 
 #### `RX_VK_CAP_ONLY_GPU` - developer
 
@@ -9285,7 +9395,7 @@ undocumented: gpu/vk/vk_draw.cpp:3643 (in `ubo_memo_mode()`) reads it as a text 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5191`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5194`.
 
 #### `RX_VK_DESC_COUNTS` - developer
 
@@ -9295,7 +9405,7 @@ undocumented: gpu/vk/vk_draw.cpp:3643 (in `ubo_memo_mode()`) reads it as a text 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4325`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4332`.
 
 #### `RX_VK_DESC_PARTIAL` - developer
 
@@ -9305,7 +9415,7 @@ undocumented: gpu/vk/vk_draw.cpp:3643 (in `ubo_memo_mode()`) reads it as a text 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5833`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5841`.
 
 #### `RX_VK_DESC_REUSE_DGEN` - developer
 
@@ -9315,7 +9425,7 @@ The draws after it sampled freed memory, whatever the driver put there next: pla
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9972`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10031`.
 
 #### `RX_VK_DESC_SLOTGEN` - developer
 
@@ -9325,7 +9435,7 @@ The draws after it sampled freed memory, whatever the driver put there next: pla
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4037`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4044`.
 
 #### `RX_VK_DMABUF_PIECE_MB` - developer
 
@@ -9335,7 +9445,7 @@ A pool larger than udmabuf's size limit (/sys/module/udmabuf/parameters/size_lim
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:471`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:490`.
 
 #### `RX_VK_DRAW_CAPTURE` - developer
 
@@ -9365,7 +9475,7 @@ One mutex and a copy of a 112-byte record per draw on each side, and a sort of t
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9408`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9464`.
 
 #### `RX_VK_DRAW_CAPTURE_KEY_MASK` - developer
 
@@ -9375,7 +9485,7 @@ One mutex and a copy of a 112-byte record per draw on each side, and a sort of t
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9394`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9450`.
 
 #### `RX_VK_DRAW_CAPTURE_LISTS` - developer
 
@@ -9385,7 +9495,7 @@ One mutex and a copy of a 112-byte record per draw on each side, and a sort of t
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9401` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9457` and 1 more place.
 
 #### `RX_VK_DRAW_CAPTURE_MARKSET` - developer
 
@@ -9395,7 +9505,7 @@ One mutex and a copy of a 112-byte record per draw on each side, and a sort of t
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13538`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13597`.
 
 #### `RX_VK_EARLY_GPU` - developer
 
@@ -9435,7 +9545,7 @@ Elsewhere, unset, the clocks are the driver's and nothing is read. `RX_VK_GPU_CL
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1311`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1330`.
 
 #### `RX_VK_GPU_UNSWIZZLE` - developer
 
@@ -9455,7 +9565,7 @@ Big block-linear textures unswizzled on the GPU (Eden's block_linear_unswizzle_2
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5051`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5218`.
 
 #### `RX_VK_IMPORT_DIAG` - developer
 
@@ -9465,7 +9575,7 @@ Big block-linear textures unswizzled on the GPU (Eden's block_linear_unswizzle_2
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:684`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:703`.
 
 #### `RX_VK_IMPORT_EMERGENCY` - developer
 
@@ -9475,7 +9585,7 @@ Big block-linear textures unswizzled on the GPU (Eden's block_linear_unswizzle_2
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8431`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8805`.
 
 #### `RX_VK_IMPORT_HIGH` - developer
 
@@ -9485,7 +9595,7 @@ Big block-linear textures unswizzled on the GPU (Eden's block_linear_unswizzle_2
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8791`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9170`.
 
 #### `RX_VK_IMPORT_LOW` - developer
 
@@ -9495,7 +9605,7 @@ The driver pins every imported pool and counts it in the system heap the GPU rea
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8798` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:9177` and 1 more place.
 
 #### `RX_VK_IMPORT_NEIGHBOUR` - developer
 
@@ -9505,7 +9615,7 @@ A live import that only the speculative import span reaches is merged into the n
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5142`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5309`.
 
 #### `RX_VK_IMPORT_REFUSE_MB` - developer
 
@@ -9515,7 +9625,7 @@ A live import that only the speculative import span reaches is merged into the n
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:552`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:571`.
 
 #### `RX_VK_IMPORT_SPAN_MB` - developer
 
@@ -9525,7 +9635,7 @@ A live import that only the speculative import span reaches is merged into the n
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5059`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5226`.
 
 #### `RX_VK_IMPORT_VQ` - developer
 
@@ -9535,7 +9645,7 @@ A live import that only the speculative import span reaches is merged into the n
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:597`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:616`.
 
 #### `RX_VK_MEM_DIAG` - developer
 
@@ -9545,7 +9655,7 @@ A live import that only the speculative import span reaches is merged into the n
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2328`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2347`.
 
 #### `RX_VK_MEM_GUARD` - developer
 
@@ -9615,7 +9725,7 @@ Linux: guest memory goes to the GPU as host-pointer imports, not dma-bufs (udmab
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:455` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:474` and 1 more place.
 
 #### `RX_VK_NO_DRAWN_PAGE_MAP` - player
 
@@ -9625,7 +9735,7 @@ A texture in a virtual pool that the GPU writes before anything uploads it has n
 
 **When a player would use it:** HUD labels go blank after a zone change, or black surfaces flicker in Zora's Domain: `=1` is the earlier page-map behaviour.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6351`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6354`.
 
 #### `RX_VK_NO_HOST_IMPORT` - developer
 
@@ -9635,7 +9745,7 @@ A texture in a virtual pool that the GPU writes before anything uploads it has n
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8573`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8947`.
 
 #### `RX_VK_RESUME_CAPTURE` - developer
 
@@ -9655,7 +9765,7 @@ A texture in a virtual pool that the GPU writes before anything uploads it has n
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6213`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6264`.
 
 #### `RX_VK_SHADOW_FAST` - developer
 
@@ -9665,7 +9775,7 @@ A texture in a virtual pool that the GPU writes before anything uploads it has n
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2127` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2146` and 1 more place.
 
 #### `RX_VK_SHADOW_PCF` - developer
 
@@ -9695,7 +9805,7 @@ A texture in a virtual pool that the GPU writes before anything uploads it has n
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4622`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4788`.
 
 #### `RX_VK_SIGNAL_CAPTURE` - developer
 
@@ -9715,7 +9825,7 @@ A descriptor over 2 ms is logged, 40 times, and only while RX_VK_SLOW_DESC is se
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4006`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4013`.
 
 #### `RX_VK_SPARSE` - developer
 
@@ -9735,7 +9845,7 @@ undocumented: gpu/vk/vk_main.cpp:869 (in `create_device()`) reads it as an on/of
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6694`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6697`.
 
 #### `RX_VK_SPARSE_QUEUE` - developer
 
@@ -9755,7 +9865,7 @@ Linux: a pool larger than udmabuf's limit (several dma-bufs in a sparse buffer) 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2522`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:2541`.
 
 #### `RX_VK_SYNC_CAPTURE` - developer
 
@@ -9945,7 +10055,7 @@ S16LE F32LE (both's numbers).
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_sdl.c:426`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_sdl.c:443`.
 
 ## Input and controllers
 
@@ -10099,7 +10209,7 @@ HOS_INPUT_SCRIPT_ONLY=1 (test runs): the player's keyboard, mouse and pads are n
 
 ## Native engine (`HL_*`)
 
-203 switches of the native engine (`HL_*`).
+305 switches of the native engine (`HL_*`).
 
 ### Main loop
 
@@ -10134,6 +10244,26 @@ HL_MAINLOOP_CHECK=1: the loop's invariants are counted (each phase once a frame 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_mainloop.c:53`.
 
 ### Timing and frame rate
+
+#### `HL_B2P09_FRAME` - developer
+
+The kernel: engine/native/src/math/BoxFrame.cpp (over hl/math/Exact.h). Unit: frame 0x8035bf10 eight projected corners and four face planes from 16 floats (result: none; 40 words stored at +8 .. +0xa8) HL_B2P09=frame the unit named (a list, or "all") native; HL_B2P09_FRAME=0|1 the unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module (hl_replay.c): HL_REPLAY=0x8035bf10 (or all) in a check build.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p09.c:99` and 1 more place.
+
+#### `HL_B2P18_FRAME` - developer
+
+Units: frame 0x820e2350 the probe's front end: a point projected off an axis, a capsule's two ends, the decision of which kernel runs (or 0 at once); returns the kernel's w0 & 1, or 0. HL_B2P18=frame|all the unit named (a list, or "all") native; HL_B2P18_FRAME=0|1 the unit off / on; HL_MATH=0 nothing native (hl_math.c's switch, read here too). Off by default (the gate hash is a placeholder, TO RETAKE by the integrator from the check build's lift).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p18.c:159` and 1 more place.
 
 #### `HL_LOWEND_FPS` - developer
 
@@ -10187,6 +10317,46 @@ HL_STEP_SCAN=<s> (with HL_TRACE=1): which of the game's objects count frames and
 
 ### Hooks and tracing
 
+#### `HL_B2P10_SCAN` - developer
+
+A decline restores the Ctx; an answer restores x30 and d8..d11 as the guest's epilogue does. HL_B2P10=scan|all the unit native (a list, or "all") HL_B2P10_SCAN=0|1 the unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default. The gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift (nx2/hl_gates.py <gen> --hash 8027ce80).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p10.c:188`.
+
+#### `HL_B2R8_REC` - developer
+
+HL_B2R8_REC=1 every call is observed at the gate (then the translation runs: the gate answers 0 and the Ctx is untouched): the owner object's vtable and the targets of its slots +0x1e8 (element count) and +0x1f0 (element accessor), the element count the +0x1e8 accessor answers (it is RUN, on a saved Ctx, below the entry sp: a getter; a diagnostic switch, not for a normal run), the number of objects, the first instruction words of each target (so that a trivial getter shows), the flags of the call and of the first objects, and whether the guest's default cells match the virtuals the function compares them with. One report line group every 10 s and at exit ("hl b2r8 rec: ..."): the first line says FIXED when a single (vtable, +0x1e8, +0x1f0) key was seen in every call.
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2r8.c:149`.
+
+#### `HL_B2R8_REC_OBJ` - developer
+
+The pointer cells the function calls through (cache maintenance, profiler scope) and the default cells are logged once at the first call. HL_B2R8_REC_OBJ=n objects scanned per call for the per-object tallies (default 16, 0 = none) The gate's hash is a placeholder (TO RETAKE from the integrator's lift: python -I nx2/hl_gates.py <gen> --hash 83647b20; until then the lift leaves the function alone and the switch does nothing).
+
+**Values:** text. **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2r8.c:151`.
+
+#### `HL_CLOTH_REC` - developer
+
+HL_CLOTH_TIME=1 times every cloth world step; HL_CLOTH_REC=1 (world step) or 2 (integrate operator) records what a call writes and calls (a check build, RX_STORE_LOG=1); HL_CLOTH_EVERY=n records one call in n; HL_CLOTH_DUMP=<file> writes a line a recorded call (the net runs of the first HL_CLOTH_DUMP_N, default 200). Diagnostics for the native cloth work: SUBSYS2.
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cloth.c:421`.
+
 #### `HL_COOP_TRACE` - diagnostic
 
 HL_COOP_PUPPET_ACTOR=<actor name> what is created (default Animal_Cow_LinkHouse: the placement proof on an actor the game has; the Link puppet pack's actor name goes here, see nx2/puppet_pack.py) HL_COOP_PUPPET_POSE=none|shadow shadow: the player's own AS command (slot 0: name, frame, rate) copied to the figure 30 frames late HL_COOP_PUPPET_OFFSET=<metres> how far beside the player (default 2) HL_COOP_PUPPET_DIR=ahead (the test puppet along the player's third basis row: ahead or behind, by the offset's sign) HL_COOP_MAXW=<rad/s> (the most a remote figure turns a second toward the received yaw, default 6) HL_COOP_TRACE=1|2 (logs the wall-clock ms and place of the local player and of the shown remote every frame: a test of the delay; 2 adds the newest state, its speed, the prediction and the place read back from the figure) HL_COOP_TURN=3 (the body's next rotation from a quaternion of the ...
@@ -10205,7 +10375,7 @@ HL_GFX=0 off: the translated listener, as before HL_GFX=1 the native pass (hl::g
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:416`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:421`.
 
 #### `HL_GFX_CHECK` - diagnostic
 
@@ -10225,7 +10395,7 @@ The draw path's sub-mesh submission (guest 0x80078fc0, a virtual method its call
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:586`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:591`.
 
 #### `HL_GFX_LOG` - diagnostic
 
@@ -10235,7 +10405,7 @@ HL_GFX_LOG=1: the counters every 10 s (always with the check). The draw path's r
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:428` and 3 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:433` and 3 more places.
 
 #### `HL_GFX_PREP` - developer
 
@@ -10245,7 +10415,7 @@ The preparation (x0 block, x1 drawable, w2 not read; returns w0, bit 0: go on). 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:681`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:686`.
 
 #### `HL_GFX_PREP_STATE` - developer
 
@@ -10255,7 +10425,7 @@ That gate is also the shared preparation's own (guest 0x8008fc00, 263 callers; g
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:684`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:689`.
 
 #### `HL_GFX_REC` - developer
 
@@ -10285,7 +10455,7 @@ The draw path's render-state function (guest 0x80077d60, called directly from 25
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:512`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:517`.
 
 #### `HL_GFX_TIME` - developer
 
@@ -10305,7 +10475,7 @@ The key-0xa0 draw function (guest 0x8008d640) ---- The recording job's item body
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:789`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_gfx.c:794`.
 
 #### `HL_GFX_VAR_CHECK` - diagnostic
 
@@ -10325,7 +10495,7 @@ A pass runs on this thread and is being recorded the render-state function's tra
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4241`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4248`.
 
 #### `HL_REC_DEAD_HEAP` - developer
 
@@ -10335,7 +10505,7 @@ A pass runs on this thread and is being recorded the render-state function's tra
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1808`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1853`.
 
 #### `HL_REC_LOCK_STAT` - developer
 
@@ -10345,7 +10515,7 @@ A pass runs on this thread and is being recorded the render-state function's tra
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1666`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1710`.
 
 #### `HL_REC_REPLAYED_US` - developer
 
@@ -10355,7 +10525,17 @@ A pass runs on this thread and is being recorded the render-state function's tra
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1778`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1823`.
+
+#### `HL_REC_SPARE_SEG` - developer
+
+(The command buffers' segments, for the recordings' log line) (HOS_NVN_CALL_REF: below) (b2-host, HL_REC_SPARE_SEG, on by default; 0: off) The segment of a command buffer let go stays with the thread for the next one it gets: a command buffer starts at 64 KiB and regrows by doubling with a copy of what it holds (cmd_reserve_rec), and 37 % of the samples of the guest function that calls CallCommands (rank 35, 0x806688c0) were that copy, under inline_recording: the buffers a job initializes each frame grow to the size the last ones had, again. A segment's capacity is nowhere in what the game or the replay sees (the records and the accounting are the same bytes); the thread holds one at most (the larger of those let go), and a buffer takes it only when the first records fit and it is at most SPARE_MAX, so no more memory is held than the pool kept for it before.
+
+**Values:** text. **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1573`.
 
 #### `HL_SCAN_PEEK` - developer
 
@@ -10395,7 +10575,7 @@ The back end (gpu/vk, through the renderer interface's trace_gpu) records its wr
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4523` and 3 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4530` and 3 more places.
 
 #### `HL_TRACE_WB_POISON` - diagnostic
 
@@ -10408,6 +10588,86 @@ The back end (gpu/vk, through the renderer interface's trace_gpu) records its wr
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_trace.c:457`.
 
 ### Native engine diagnostics
+
+#### `HL_B2G1C_PROBE` - diagnostic
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2G3C_LOG` - diagnostic
+
+The call is declined, before a byte is written, for a set flag or a record flag that selects a path with a virtual call or a callee of the translation (0x8002b0a0, 0x803c76b0, 0x8016ae60, 0x839f93e0, the sin / cos helper), a blend weight other than 1.0, an owner class with other accessors than the default, a value outside the exact float rules, and the guest's own failure exits (the translation then runs, logs and returns 0). HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_B2G3C_COLLIDER=0|1 the unit off / on (default OFF until the replay check has passed) (the replay check itself needs no switch of the unit: HL_REPLAY=80162aa0) HL_B2G3C_LOG=1 counters every 10 s and at exit (also on whenever the unit is on) Replay (check builds): HL_REPLAY=80162aa0; the native's stores go through hl_replay_store(); inner gates answer 0 meanwhile.
+
+**Values:** a path (text). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g3c.c:87`.
+
+#### `HL_B2G3D_LOG` - diagnostic
+
+It declines, before anything is done, on: an FPCR with a bit but FZ, no thread block yet, no arena object, the profiler flag on, a callee the lift has no body for. HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_B2G3D_BVHQ=0|1 the unit off / on (default OFF until the replay check has passed) HL_B2G3D_LOG=1 counters every 10 s and at exit (also on whenever the unit is on) Replay (check builds, RX_STORE_LOG=1): HL_REPLAY=81e69500 (host/hl_replay.c, docs/native-engine/replay.md). Every store of the native goes through hl_replay_store (the table, the stack, the list, the arena's bump); the frame the guest builds below its entry sp is dead data.
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g3d.c:64`.
+
+#### `HL_B2G3_LOG` - diagnostic
+
+HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_B2G3_BOUNDS=0|1 the unit off / on (default OFF until the replay check has passed on the four scenes) (the replay check itself needs no switch of the unit: HL_REPLAY=80ba37a0) HL_B2G3_LOG=1 counters every 10 s and at exit (also on whenever a unit is on) Replay (check builds, RX_STORE_LOG=1): HL_REPLAY=80ba37a0 (host/hl_replay.c, docs/native-engine/replay.md) runs each call translated, rewinds its stores, runs native_bounds() and compares; the native's stores go through hl_replay_store(). Inner gates answer 0 meanwhile, so the translated 0x80ba6d80 runs for every box (the affine unit is not in the check's way).
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g3.c:61`.
+
+#### `HL_B2P19_LOG` - diagnostic
+
+HL_B2P19_LOG=1: count the calls and tell the counters every 10 s and at exit (off: the gate does no counting).
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p19.c:175`.
+
+#### `HL_B2R2_LOG` - diagnostic
+
+HL_B2R2_LOG=1: count the calls and tell the counters every 10 s and at exit (off: the gate does no counting).
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2r2.c:99`.
+
+#### `HL_CLOTH_DUMP` - diagnostic
+
+HL_CLOTH_TIME=1 times every cloth world step; HL_CLOTH_REC=1 (world step) or 2 (integrate operator) records what a call writes and calls (a check build, RX_STORE_LOG=1); HL_CLOTH_EVERY=n records one call in n; HL_CLOTH_DUMP=<file> writes a line a recorded call (the net runs of the first HL_CLOTH_DUMP_N, default 200). Diagnostics for the native cloth work: SUBSYS2.
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cloth.c:421`.
+
+#### `HL_CLOTH_DUMP_N` - diagnostic
+
+HL_CLOTH_TIME=1 times every cloth world step; HL_CLOTH_REC=1 (world step) or 2 (integrate operator) records what a call writes and calls (a check build, RX_STORE_LOG=1); HL_CLOTH_EVERY=n records one call in n; HL_CLOTH_DUMP=<file> writes a line a recorded call (the net runs of the first HL_CLOTH_DUMP_N, default 200). Diagnostics for the native cloth work: SUBSYS2.
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cloth.c:421`.
 
 #### `HL_COOP_DUMP` - diagnostic
 
@@ -10427,7 +10687,7 @@ HL_COOP_PUPPET_ACTOR=<actor name> what is created (default Animal_Cow_LinkHouse:
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:117`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:118`.
 
 #### `HL_DISPATCH_CHECK` - diagnostic
 
@@ -10447,7 +10707,7 @@ HL_DRV_PROBE=<file> (JOBS12, a measurement): the loop heads of the physics drive
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:4644`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:4645`.
 
 #### `HL_DRV_PROBE_FROM_S` - diagnostic
 
@@ -10457,7 +10717,7 @@ HL_DRV_PROBE_FROM_S=<s>: record from that many seconds after the first hit of a 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:4648`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:4649`.
 
 #### `HL_DRV_PROBE_LEN_S` - diagnostic
 
@@ -10467,7 +10727,7 @@ HL_DRV_PROBE_FROM_S=<s>: record from that many seconds after the first hit of a 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:4650`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:4651`.
 
 #### `HL_EXPO_LOG` - diagnostic
 
@@ -10477,7 +10737,7 @@ HL_EXPO_GPU=1: the exposure meter's sums come to the game's CPU from the engine'
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_expo.cpp:166`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_expo.cpp:161`.
 
 #### `HL_FAULT_WATCH` - diagnostic
 
@@ -10498,6 +10758,26 @@ HL_HITCH_LOG=<ms> (diagnostic): every frame of that many ms or more is logged wi
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/perf_report.cpp:175`.
+
+#### `HL_INTEGRATE_SAMPLE` - diagnostic
+
+Other native units answer 0 while it runs. HL_INTEGRATE_SAMPLE=n every n-th call runs translated and timed (matched ticks a call in one run); HL_MATH_TIME=1 times the native calls Counters every 10 s and at exit.
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_integrate.c:304`.
+
+#### `HL_JAC_LOG` - diagnostic
+
+Declined (nothing written, the translated function runs): an FPCR with more than FZ, a point count outside 0..4, a value outside the exactness rules, the bounding-box helper path (deferred-list bit 4) and a contact modifier whose mask meets the pair's. HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_JAC=0|1 the unit off / on (default OFF until the replay check has passed) HL_JAC_LOG=1 counters every 10 s and at exit (also on whenever the unit is on) Replay (check builds, RX_STORE_LOG=1): HL_REPLAY=81779980 (docs/native-engine/replay.md). Result registers: none (void).
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_jac.c:70`.
 
 #### `HL_JOBGROUP_CHECK` - diagnostic
 
@@ -10529,6 +10809,16 @@ It ran every stage on the pool in the castle scene, but one run of four stalled:
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `native/src/bridge/JobGroup.cpp:180`.
 
+#### `HL_LIBM_LOG` - diagnostic
+
+One gate's work: the replay check when asked for, then the unit when it is on; a plain call costs the load of `started`, the body and (under HL_LIBM_LOG only) two increments.
+
+**Values:** text. **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_libm.c:135`.
+
 #### `HL_MATH_CHECK` - diagnostic
 
 undocumented: host/hl_b1c.c:81 reads it as a text value: `const char *e = getenv("HL_MATH"), *k = getenv("HL_MATH_CHECK"), *t = getenv("HL_MATH_TIME");`. No comment in the source says what it changes.
@@ -10557,17 +10847,17 @@ The game gets the translated results only. Counts and the first mismatches, with
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:374`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:375`.
 
 #### `HL_MATH_PROBE_SOLVER` - diagnostic
 
-The game gets the translated results only. Counts and the first mismatches, with their inputs and both outputs, go to the log HL_MATH_LOG=1 the counters every 10 s (always with the check) HL_MATH_PROBE_CLOTH=1 count what Havok Cloth's collide and solve 0x81b5a3c0 is called with (a measurement) HL_MATH_PROBE_SOLVER=1 count what the contact solver's solveJacobians 0x8177b2a0 is given and which of its loops run (a measurement) HL_MATH_TIME=1 every unit's gate up and each call timed whole, native or translated (a measurement: timed()) HL_MATH_OCC=1 the occlusion rasterizer 0x808226e0 native (unit "occ", native by default; =0 off; checked under HL_MATH_CHECK=1) The counters also say which FPCR values the calls came with (the open question of physics-loops.md 4.1).
+Everything it calls stays translated: the walker's refresh routine 0x81855f40 and the virtual callbacks (node class table, key source) through the runtime. HL_P05=walk the units named (a list, or "all") native; HL_P05_WALK=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_MATH_PROBE_SOLVER=1 the unit stays off: the contact solver's probe counts hits inside 0x81855ca0 (a HL_PROBED_HOOK of hl_math.c), which a native body would not reach. Off by default; the gate's hash is a placeholder (hex, never matches), TO RETAKE by the integrator from the one check build's lift (python -I nx2/hl_gates.py <gen> --hash 81855ca0).
 
-**Values:** text (`1`, `0` named). **Default:** unset.
+**Values:** text (`0`, `1` named). **Default:** unset.
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:377`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:378` and 1 more place.
 
 #### `HL_MATH_SWEPT_DUMP` - diagnostic
 
@@ -10607,7 +10897,17 @@ Namespace (vk_replay.cpp) (EXPO1) HL_METER_LOG=<rows>: the exposure meter's diag
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4236`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4243`.
+
+#### `HL_NODETICK_SAMPLE` - diagnostic
+
+The recursion into the node's children is native (no gate between levels). HL_NODETICK=1 native (default off until the replay is clean; HL_MATH=0 turns it off too) HL_REPLAY=0x800e98c0 (a CHECK build: RX_STORE_LOG=1) the generic replay of host/hl_replay.c on every call (the nested rule: the callees run translated, and a call that comes while a replay runs is not gated) HL_NODETICK_SAMPLE=n every n-th call runs translated and timed (matched ticks a call in one run); HL_MATH_TIME=1 times the native calls Counters every 10 s and at exit: calls, nodes walked, nodes with a byte-code program, instructions run, calls back into the translation.
+
+**Values:** text (`1`, `0` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g2.c:116`.
 
 #### `HL_PHASE_LOG` - diagnostic
 
@@ -10667,17 +10967,17 @@ HL_RB_LAG=<L> (0 or unset: off): the ranges the CPU reads back (the exposure met
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:26`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:27`.
 
 #### `HL_RB_LAG_LOG` - diagnostic
 
-undocumented: gpu/vk/vk_rbring.cpp:42 (in `frame_log_on()`) reads it as an on/off switch: `static const bool on = getenv("HL_RB_LAG_LOG") && atoi(getenv("HL_RB_LAG_LOG")) != 0;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_rbring.cpp:43 (in `frame_log_on()`) reads it as an on/off switch: `static const bool on = getenv("HL_RB_LAG_LOG") && atoi(getenv("HL_RB_LAG_LOG")) != 0;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off); the description names `0`. **Default:** off (unset).
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:42` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:43` and 1 more place.
 
 #### `HL_RB_R2_CHECK` - diagnostic
 
@@ -10687,7 +10987,7 @@ undocumented: gpu/vk/vk_rbring.cpp:42 (in `frame_log_on()`) reads it as an on/of
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7332`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7702`.
 
 #### `HL_RB_R3_CHECK` - diagnostic
 
@@ -10697,17 +10997,27 @@ undocumented: gpu/vk/vk_rbring.cpp:42 (in `frame_log_on()`) reads it as an on/of
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7333`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7703`.
+
+#### `HL_REPLAY_LOG` - diagnostic
+
+HL_REPLAY=<addresses | all> (a check build, RX_STORE_LOG=1): the guest functions whose native unit is replayed against the translation on every call (hex, 0x optional, separated by commas, spaces or semicolons); HL_REPLAY_CONTROL=1 runs the translation twice instead (the method's own noise); HL_REPLAY_EVERY=n replays one call in n; HL_REPLAY_LOG=n logs the first n mismatches of a unit (default 12); HL_REPLAY_REPORT_S=n seconds between the counter lines (default 60; also at exit). docs/native-engine/replay.md. Idempotent (constructors run in any order).
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_replay.c:270`.
 
 #### `HL_STACK_WATCH_CHECK` - diagnostic
 
-(HeyListen, LIFTMARK1) HL_STACK_WATCH_CHECK=1: the guest stacks are never write-watched. The lifted code leaves out the page marks of every store through SP or x29 (and, with A64_MARK_ALIAS, through a register that is SP plus a constant): that is right only while no guest thread's or fiber's stack lies in a page the GPU can read (the renderer reads the marks of those pages only: this file's hos_gpu_guest_ranges_exact, the GPU mappings and the native pools).
+(HeyListen, LIFTMARK1) HL_STACK_WATCH_CHECK=1: the guest stacks are never write-watched. The lifted code leaves out the page marks of every store through SP or x29 (and, with A64_MARK_ALIAS, through a register that is SP plus a constant; with A64_SP_ALIAS, through a register the lift's dataflow proves to hold an address inside the function's own frame): that is right only while no guest thread's or fiber's stack lies in a page the GPU can read (the renderer reads the marks of those pages only: this file's hos_gpu_guest_ranges_exact, the GPU mappings and the native pools).
 
 **Values:** a whole number (`0`, `1` in the description). **Default:** 0 (unset).
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvdrv.c:238`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvdrv.c:239`.
 
 #### `HL_STAGES_CHECK` - diagnostic
 
@@ -10777,7 +11087,7 @@ HL_STORE_CHECK=1 (needs the check build): the physics driver's body update 0x804
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_storelog.c:250`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_storelog.c:274`.
 
 #### `HL_STORE_CHECK_EVERY` - diagnostic
 
@@ -10787,7 +11097,7 @@ The table is written to the game log every 10 s, cumulative. HL_STORE_CHECK_EVER
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_storelog.c:252`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_storelog.c:276`.
 
 #### `HL_STREAM_CHECK` - diagnostic
 
@@ -10840,6 +11150,686 @@ HL_UBO_MEMO_CHECK=1 (implies the switch): every hit is also worked out and compa
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_bank.cpp:389`.
 
 ### Native engine
+
+#### `HL_B2E5` - developer
+
+The eight corners of the box through both inverses, six face planes (and six edge planes with a reference) merged into the list. HL_B2E5=planes|all the unit native; HL_B2E5_PLANES=0|1 on / off; HL_MATH=0 turns everything off. Off by default; the gate hash is a placeholder, TO RETAKE by the integrator (nx2/hl_gates.py <gen> --hash 0x80731c40).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2e5.c:104`.
+
+#### `HL_B2E5_PLANES` - developer
+
+The eight corners of the box through both inverses, six face planes (and six edge planes with a reference) merged into the list. HL_B2E5=planes|all the unit native; HL_B2E5_PLANES=0|1 on / off; HL_MATH=0 turns everything off. Off by default; the gate hash is a placeholder, TO RETAKE by the integrator (nx2/hl_gates.py <gen> --hash 0x80731c40).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2e5.c:106` and 1 more place.
+
+#### `HL_B2E9` - developer
+
+The translated callee 0x8025b910 makes the 4x4 block (kept translated, called back); the unit then inverts it and the record's 3x4 block, maps the eight clip-box corners, and fills x21's centres / radii and x20's packed 16-bit and byte fields (hl/math/ViewVolume.h). HL_B2E9=view|all the unit native; HL_B2E9_VIEW=0|1 on / off; HL_MATH=0 turns everything off. Off by default; the gate hash is a placeholder, TO RETAKE by the integrator (nx2/hl_gates.py <gen> --hash 0x8025bcc0).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2e9.c:161`.
+
+#### `HL_B2E9_VIEW` - developer
+
+The translated callee 0x8025b910 makes the 4x4 block (kept translated, called back); the unit then inverts it and the record's 3x4 block, maps the eight clip-box corners, and fills x21's centres / radii and x20's packed 16-bit and byte fields (hl/math/ViewVolume.h). HL_B2E9=view|all the unit native; HL_B2E9_VIEW=0|1 on / off; HL_MATH=0 turns everything off. Off by default; the gate hash is a placeholder, TO RETAKE by the integrator (nx2/hl_gates.py <gen> --hash 0x8025bcc0).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2e9.c:163` and 1 more place.
+
+#### `HL_B2EB` - developer
+
+The mode table's word 0 sends the function to a translated callee (0x83c62370): that mode stays translated (declined before any store). HL_B2EB=fit|all the unit native; HL_B2EB_FIT=0|1 on / off; HL_MATH=0 turns everything off. Off by default; the gate hash is a placeholder, TO RETAKE by the integrator (nx2/hl_gates.py <gen> --hash 0x80733be0).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2eb.c:98`.
+
+#### `HL_B2EB_FIT` - developer
+
+The mode table's word 0 sends the function to a translated callee (0x83c62370): that mode stays translated (declined before any store). HL_B2EB=fit|all the unit native; HL_B2EB_FIT=0|1 on / off; HL_MATH=0 turns everything off. Off by default; the gate hash is a placeholder, TO RETAKE by the integrator (nx2/hl_gates.py <gen> --hash 0x80733be0).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2eb.c:100`.
+
+#### `HL_B2EE` - developer
+
+No result register. HL_B2EE=push,objstep,record|all the units native; HL_B2EE_PUSH / _OBJSTEP / _RECORD=0|1 on / off; HL_MATH=0 turns everything off. Off by default; the gate hashes are placeholders, TO RETAKE by the integrator (nx2/hl_gates.py <gen> --hash 0x81b409e0 / 0x80833760).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2ee.c:181`.
+
+#### `HL_B2EE_OBJSTEP` - developer
+
+undocumented: host/hl_b2ee.c:186 reads it as a text value: `o = getenv("HL_B2EE_OBJSTEP");`. No comment in the source says what it changes.
+
+**Values:** text. **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2ee.c:186`.
+
+#### `HL_B2EE_PUSH` - developer
+
+No result register. HL_B2EE=push,objstep,record|all the units native; HL_B2EE_PUSH / _OBJSTEP / _RECORD=0|1 on / off; HL_MATH=0 turns everything off. Off by default; the gate hashes are placeholders, TO RETAKE by the integrator (nx2/hl_gates.py <gen> --hash 0x81b409e0 / 0x80833760).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2ee.c:184`.
+
+#### `HL_B2EE_RECORD` - developer
+
+undocumented: host/hl_b2ee.c:189 reads it as a text value: `o = getenv("HL_B2EE_RECORD");`. No comment in the source says what it changes.
+
+**Values:** text. **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2ee.c:189`.
+
+#### `HL_B2G12` - developer
+
+Units: rot 0x814f6c60 the angular-step integrator (hl/math/RotStep.h): one 0x50-byte entry advanced by a step; a damped call runs the game's powf three times (kept translated, called back) wrap 0x814efe40 the animation curve's time wrap (hl/math/AnimCurve.h); the segment locator the game keeps in a table stays translated eval 0x814efd20 the curve's evaluation: wrap, then by type a table function (kept translated) or the inline linear interpolation HL_B2G12=rot,wrap the units named (a list, or "all") native; HL_B2G12_ROT / _WRAP / _EVAL = 0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default (the hashes are placeholders, TO RETAKE from the integrator's one check build).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g12.c:354`.
+
+#### `HL_B2G12_EVAL` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2G12_ROT` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2G12_WRAP` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2G13` - developer
+
+Notes: docs/native-engine/b2-g13.md. Units: rebuild 0x83b873c0 the pose rebuild loop (hl/math/PoseRebuild.h): for each present bone of the state's bone set, the 3x4 pose matrix from a stored quaternion and the inverse of a parent's scale; the sub-object call 0x809f5f70 of its tail stays translated (called back into on a saved Ctx, below the entry stack pointer) HL_B2G13=rebuild the units named (a list, or "all") native; HL_B2G13_REBUILD=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default (the gate's hash is a placeholder, TO RETAKE from the integrator's one check build). The write-log replay check of the generic module (hl_replay.c): HL_REPLAY=0x83b873c0 (or all) in a check build; every store goes through hl_replay_store.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g13.c:132`.
+
+#### `HL_B2G13_REBUILD` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2G18` - developer
+
+Units: angle 0x8031c540 the relative angle of two quaternions and, with an output, the rotation axis (hl/math/QuatAngle.h); the arc cosine (the game's libm, reached through the import stub 0x83c61d90 -> the table entry at 0x84cdf090) stays translated pose 0x8031ef80 the lazy world-transform lookup of a pose: x0 pose, w1 bone index; answers x0 = the address of the bone's 28-byte world transform, bringing the dirty chain of ancestors up to date first (hl/math/PoseWorld.h) HL_B2G18=pose,angle the units named (a list, or "all") native; HL_B2G18_POSE=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default (the gate's hash is a placeholder, TO RETAKE from the integrator's one check build: python -I nx2/hl_gates.py <gen> --hash 8031ef80).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g18.c:146`.
+
+#### `HL_B2G18_ANGLE` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2G1C` - developer
+
+Units: probe 0x820e2520 (rank 12, NavMeshCAStepDepWorker) a point against a capsule: fills a table of 32 four-float records, may add to a 16-byte accumulator, returns 0 or 1 in w0 (hl/math/CrowdProbe.h). No callee is left translated: the guest's callee 0x820e1ae0 is run natively inside it seg 0x820e1ae0 its callee, a gate of its own (the other callers, if any) HL_B2G1C=probe,seg the units named (a list, or "all") native; HL_B2G1C_PROBE=0|1 / HL_B2G1C_SEG=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default (both gate hashes are placeholders, TO RETAKE by the integrator from the one check build's lift). The write-log replay check of the generic module (hl_replay.c): HL_REPLAY=0x820e2520 or 0x820e1ae0 (or all) in a check build; every store goes through hl_replay_store.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g1c.c:150`.
+
+#### `HL_B2G3C_COLLIDER` - developer
+
+The call is declined, before a byte is written, for a set flag or a record flag that selects a path with a virtual call or a callee of the translation (0x8002b0a0, 0x803c76b0, 0x8016ae60, 0x839f93e0, the sin / cos helper), a blend weight other than 1.0, an owner class with other accessors than the default, a value outside the exact float rules, and the guest's own failure exits (the translation then runs, logs and returns 0). HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_B2G3C_COLLIDER=0|1 the unit off / on (default OFF until the replay check has passed) (the replay check itself needs no switch of the unit: HL_REPLAY=80162aa0) HL_B2G3C_LOG=1 counters every 10 s and at exit (also on whenever the unit is on) Replay (check builds): HL_REPLAY=80162aa0; the native's stores go through hl_replay_store(); inner gates answer 0 meanwhile.
+
+**Values:** a path (text). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g3c.c:87` and 1 more place.
+
+#### `HL_B2G3D_BVHQ` - developer
+
+It declines, before anything is done, on: an FPCR with a bit but FZ, no thread block yet, no arena object, the profiler flag on, a callee the lift has no body for. HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_B2G3D_BVHQ=0|1 the unit off / on (default OFF until the replay check has passed) HL_B2G3D_LOG=1 counters every 10 s and at exit (also on whenever the unit is on) Replay (check builds, RX_STORE_LOG=1): HL_REPLAY=81e69500 (host/hl_replay.c, docs/native-engine/replay.md). Every store of the native goes through hl_replay_store (the table, the stack, the list, the arena's bump); the frame the guest builds below its entry sp is dead data.
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g3d.c:64`.
+
+#### `HL_B2G3_BOUNDS` - developer
+
+HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_B2G3_BOUNDS=0|1 the unit off / on (default OFF until the replay check has passed on the four scenes) (the replay check itself needs no switch of the unit: HL_REPLAY=80ba37a0) HL_B2G3_LOG=1 counters every 10 s and at exit (also on whenever a unit is on) Replay (check builds, RX_STORE_LOG=1): HL_REPLAY=80ba37a0 (host/hl_replay.c, docs/native-engine/replay.md) runs each call translated, rewinds its stores, runs native_bounds() and compares; the native's stores go through hl_replay_store(). Inner gates answer 0 meanwhile, so the translated 0x80ba6d80 runs for every box (the affine unit is not in the check's way).
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g3.c:65` and 1 more place.
+
+#### `HL_B2G4` - developer
+
+Units: rate 0x81b3a558 the relative motion of two pose records (hl/math/PoseRate.h): the +0x70 and +0x80 vectors of an object and the copy of the second record; the angle function 0x81692750 stays translated (called back into, on the guest's stack below the entry stack pointer, as 0x8003d320's native does for 0x8003dac0); the quaternion build is the quat unit's kernel quat 0x801c0d7c the leaf that turns three rows into a quaternion (hl/math/QuatRows.h), 34 direct callers; a gate of its own HL_B2G4=rate the units named (a list, or "all") native; HL_B2G4_RATE=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default (the quat gate's hash is a placeholder, TO RETAKE from the integrator's one check build).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g4.c:173`.
+
+#### `HL_B2G4B` - developer
+
+Notes: docs/native-engine/b2-g4b.md. Unit: skinpair 0x81cdefa0 the skinning step's pair kernel (hl/math/SkinPair.h): count entries, out[k] = ((x2[k] x x1[k]) x x0), 4x4 float matrices of 64 bytes; a leaf (no callee) HL_B2G4B=skinpair the unit native (a list, or "all"); HL_B2G4B_SKINPAIR=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default. The write-log replay check of the generic module (hl_replay.c): HL_REPLAY=0x81cdefa0 (or all) in a check build; the one store goes through hl_replay_store.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g4b.c:117`.
+
+#### `HL_B2G4B_SKINPAIR` - developer
+
+Notes: docs/native-engine/b2-g4b.md. Unit: skinpair 0x81cdefa0 the skinning step's pair kernel (hl/math/SkinPair.h): count entries, out[k] = ((x2[k] x x1[k]) x x0), 4x4 float matrices of 64 bytes; a leaf (no callee) HL_B2G4B=skinpair the unit native (a list, or "all"); HL_B2G4B_SKINPAIR=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default. The write-log replay check of the generic module (hl_replay.c): HL_REPLAY=0x81cdefa0 (or all) in a check build; the one store goes through hl_replay_store.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g4b.c:120`.
+
+#### `HL_B2G4C` - developer
+
+The quaternion build 0x801c0d7c is the g4 unit's kernel (hl/math/QuatRows.h), inside the same call. HL_B2G4C=skin (or "all") the unit native; HL_B2G4C_SKIN=0|1 the same, one switch; HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default. Declined (the translated function runs, nothing written, the Ctx untouched): an FPCR with a bit but FZ set, no Havok context on the thread yet (the function makes it), Havok's profiler on (its monitor records are the guest's), a missing global, a count past the cap, buffers that overlap, any value outside the exact rules.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g4c.c:167`.
+
+#### `HL_B2G4C_SKIN` - developer
+
+The quaternion build 0x801c0d7c is the g4 unit's kernel (hl/math/QuatRows.h), inside the same call. HL_B2G4C=skin (or "all") the unit native; HL_B2G4C_SKIN=0|1 the same, one switch; HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default. Declined (the translated function runs, nothing written, the Ctx untouched): an FPCR with a bit but FZ set, no Havok context on the thread yet (the function makes it), Havok's profiler on (its monitor records are the guest's), a missing global, a count past the cap, buffers that overlap, any value outside the exact rules.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g4c.c:169`.
+
+#### `HL_B2G4_QUAT` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2G7` - developer
+
+Notes, the ledger of every span of the function and the reasons for what stays translated: docs/native-engine/b2-g7.md. Units: model 0x8031ef80 the lazy "model transform of bone i" accessor of a pose record (hl/math/PoseSync.h), 43 of the evaluator's call sites; a leaf: no callee to keep translated HL_B2G7=model the units named (a list, or "all") native; HL_B2G7_MODEL=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default. The gate's hash is a placeholder (TO RETAKE from the integrator's one check build: python -I nx2/hl_gates.py <gen> --hash 8031ef80; until then the lift leaves the function alone).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g7.c:123`.
+
+#### `HL_B2G7_MODEL` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P01` - developer
+
+Kernels: hl/math/B2P01.h. Units: octant 0x81a043b0 the octant (sign pattern) of a vector in a local frame, with a 12-byte table entry as the answer box 0x8170a4e0 the box of a point set under an affine map, rounded outward in binary64 then narrowed pair 0x81977e78 the set-up of a contact pair record pop 0x817269e8 a block popped from a size-class pool (the fast path; an empty class or a big size stays translated) HL_B2P01=octant,box the units named (a list, or "all") native; HL_B2P01_<UNIT>=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default. Every gate hash below is a placeholder (hex, starts 00000000b201, never matches): TO RETAKE by the integrator from the one check build's lift (python -I nx2/hl_gates.py <gen> --hash <addr>).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p01.c:200`.
+
+#### `HL_B2P01_BOX` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P01_OCTANT` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P01_POP` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P02` - developer
+
+Units: close 0x803be11c two 3-row boxes agree within a tolerance (hl/math/SmallKernels.h box_within); result w0 cols 0x803a1360 a 4x4 matrix of a record's table written as three columns, with an optional translation added to the last row size 0x8036d9b0 a vector's extent or length folded with a scale under a mode word; result x0 (high half) and v0 (the float) table 0x800452b0 one float of a table picked by row and column, with a replacement on some rows; result v0 (the float) HL_B2P02=close,cols the units named (a list, or "all") native; HL_B2P02_<NAME>=0|1 the one unit off / on (CLOSE, COLS, SIZE, TABLE) HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; every gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p02.c:225`.
+
+#### `HL_B2P02_CLOSE` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P02_COLS` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P02_SIZE` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P02_TABLE` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P03` - developer
+
+Units: anchor 0x81281850 the offset of an attachment point through two basis inverses (hl/math/AnimRows.h); the power function it calls (the import stub 0x83c61d10) stays translated and is called back into on the guest's stack record 0x81260600 the per-object update: buffer copies, the visible-range bookkeeping, the 0x1d0-byte draw record (the same kernels), then four lists of virtual calls, which stay translated (a64_icall, the lifted BLR) HL_B2P03=anchor the units named (a list, or "all") native; HL_B2P03_ANCHOR=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate's hash is a placeholder (TO RETAKE from the integrator's one check build: nx2/hl_gates.py <gen> --hash <addr>).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p03.c:369`.
+
+#### `HL_B2P03_ANCHOR` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P07` - developer
+
+Notes: docs/native-engine/b2-p07.md. Units: bind 0x801d7040 the bind-pose builder (hl/math/PoseBind.h): one 28-byte record and a mark byte per bone HL_B2P07=bind the units named (a list, or "all") native; HL_B2P07_BIND=0|1 the one unit off / on; HL_MATH=0 nothing native. Off by default; the gate's hash is a placeholder, TO RETAKE by the integrator from the one check build's lift (python -I nx2/hl_gates.py <gen> --hash 801d7040).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p07.c:83`.
+
+#### `HL_B2P07_BIND` - developer
+
+Notes: docs/native-engine/b2-p07.md. Units: bind 0x801d7040 the bind-pose builder (hl/math/PoseBind.h): one 28-byte record and a mark byte per bone HL_B2P07=bind the units named (a list, or "all") native; HL_B2P07_BIND=0|1 the one unit off / on; HL_MATH=0 nothing native. Off by default; the gate's hash is a placeholder, TO RETAKE by the integrator from the one check build's lift (python -I nx2/hl_gates.py <gen> --hash 801d7040).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p07.c:86` and 1 more place.
+
+#### `HL_B2P09` - developer
+
+The kernel: engine/native/src/math/BoxFrame.cpp (over hl/math/Exact.h). Unit: frame 0x8035bf10 eight projected corners and four face planes from 16 floats (result: none; 40 words stored at +8 .. +0xa8) HL_B2P09=frame the unit named (a list, or "all") native; HL_B2P09_FRAME=0|1 the unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module (hl_replay.c): HL_REPLAY=0x8035bf10 (or all) in a check build.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p09.c:96`.
+
+#### `HL_B2P10` - developer
+
+A decline restores the Ctx; an answer restores x30 and d8..d11 as the guest's epilogue does. HL_B2P10=scan|all the unit native (a list, or "all") HL_B2P10_SCAN=0|1 the unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default. The gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift (nx2/hl_gates.py <gen> --hash 8027ce80).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p10.c:185`.
+
+#### `HL_B2P12` - developer
+
+Flags bit 14: the game's eval (0x814efd20) is called back in the tail position, translated. rotq 0x814f7080 the rotation step of an entry (two rows from a quaternion or three table angles, the step added, then plain or damped vectors and the flag words); the damped path calls the game's powf three times (translated). HL_B2P12=span,rotq|all the units named native; HL_B2P12_SPAN=0|1, HL_B2P12_ROT=0|1 one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate hashes are placeholders, TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module: HL_REPLAY=0x814ee4a0,0x814f7080 (or all) in a RX_STORE_LOG=1 build.
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p12.c:253`.
+
+#### `HL_B2P12_ROT` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P14` - developer
+
+Notes: docs/native-engine/b2-p14.md. Units: cursor 0x814ef380 a key's interval in a byte table, with the caller's cursor kept in the record (result: none, the cursor is written) range 0x8168d7c0 the matching records of a two-level item table under a parameter block, written as 0x2a-byte records; result x0 HL_B2P14=cursor,range the units named (a list, or "all") native; HL_B2P14_<NAME>=0|1 the one unit off / on (CURSOR, RANGE) HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; every gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module (hl_replay.c): HL_REPLAY=0x814ef380,0x8168d7c0 (or all) in a check build.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p14.c:213`.
+
+#### `HL_B2P16` - developer
+
+Notes: docs/native-engine/b2-p16.md. Units: timers 0x82e61f80 twelve float timers counted down by a step, the flag bits choosing which are frozen (result: whether the byte at +0x48 changed) HL_B2P16=timers the unit named (a list, or "all") native; HL_B2P16_TIMERS=0|1 the unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module (hl_replay.c): HL_REPLAY=0x82e61f80 (or all) in a check build.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p16.c:105`.
+
+#### `HL_B2P16_TIMERS` - developer
+
+Notes: docs/native-engine/b2-p16.md. Units: timers 0x82e61f80 twelve float timers counted down by a step, the flag bits choosing which are frozen (result: whether the byte at +0x48 changed) HL_B2P16=timers the unit named (a list, or "all") native; HL_B2P16_TIMERS=0|1 the unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module (hl_replay.c): HL_REPLAY=0x82e61f80 (or all) in a check build.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p16.c:108` and 1 more place.
+
+#### `HL_B2P18` - developer
+
+Units: frame 0x820e2350 the probe's front end: a point projected off an axis, a capsule's two ends, the decision of which kernel runs (or 0 at once); returns the kernel's w0 & 1, or 0. HL_B2P18=frame|all the unit named (a list, or "all") native; HL_B2P18_FRAME=0|1 the unit off / on; HL_MATH=0 nothing native (hl_math.c's switch, read here too). Off by default (the gate hash is a placeholder, TO RETAKE by the integrator from the check build's lift).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p18.c:156`.
+
+#### `HL_B2P19` - developer
+
+Notes: docs/native-engine/b2-p19.md. Units: cos 0x8574b240 the single-precision cosine (the game's libm, the sinf's reduction and polynomials); result v0 sincos 0x857513e0 the single-precision sine and cosine, both stored through the two pointers; no result hash 0x857774e0 a 64-bit string hash of the bytes at x1 (length x2 up to 64); result x0 HL_B2P19=cos,sincos,hash the units named (a list, or "all") native; HL_B2P19_<NAME>=0|1 the one unit off / on (COS, SINCOS, HASH) HL_B2P19_LOG=1 count the calls per unit and tell the counters every 10 s and at exit (default: no counting) HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; every gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift. The replay check: HL_REPLAY=0x8574b240,0x857513e0,0x857774e0 (or all) in a RX_STORE_LOG=1 build.
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p19.c:177`.
+
+#### `HL_B2P19_HASH` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P20` - developer
+
+Notes: docs/native-engine/b2-p20.md. Unit: split 0x81a2bba0 the BVH split of a range of 16-byte items: axis by the key extents, sort along it, the split with the least cost (x0 = axis | split value bits << 32; x5 and x6 = the two children (first, count)) HL_B2P20=split (or "all") native; HL_B2P20_SPLIT=0|1 the unit off / on; HL_MATH=0 turns everything off. The replay check of the generic module (hl_replay.c): HL_REPLAY=0x81a2bba0 in a RX_STORE_LOG=1 check build (HL_REPLAY_CONTROL=1 once).
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p20.c:122`.
+
+#### `HL_B2P20_SPLIT` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2P21` - developer
+
+Notes: docs/native-engine/b2-p21.md. Unit: mask 0x835c1d10 the record's index bit (and bit 3) of its mask word, from the object's planes and boxes (no result register) HL_B2P21=mask the unit named native (a list, or "all"); HL_B2P21_MASK=0|1 the unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module (hl_replay.c): HL_REPLAY=0x835c1d10 (or all) in a RX_STORE_LOG=1 build (HL_REPLAY_CONTROL=1 once).
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p21.c:115`.
+
+#### `HL_B2P31` - developer
+
+HL_B2P31=curve16,curve8,rows,runs the units named (a list, or "all") native; HL_B2P31_<NAME>=0|1 the one unit off / on (CURVE16, CURVE8, ROWS, RUNS) HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate hashes are placeholders, TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module (hl_replay.c): HL_REPLAY=0x814ef920,0x814efa00,0x81501180,0x800a8120 (or all) in a check build.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p31.c:228`.
+
+#### `HL_B2P33` - developer
+
+Then the two calls the guest makes stay translated and in order: 0x800a8df0 (its result is the output base), the stores of the records, 0x800a9510 (count and record re-read after the stores). 0x80021a00 is a bare return and is not called. HL_B2P33=palette the unit named (or "all") native; HL_B2P33_PALETTE=0|1 the unit off / on; HL_MATH=0 nothing native. Off by default; the gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p33.c:178`.
+
+#### `HL_B2P33_PALETTE` - developer
+
+Then the two calls the guest makes stay translated and in order: 0x800a8df0 (its result is the output base), the stores of the records, 0x800a9510 (count and record re-read after the stores). 0x80021a00 is a bare return and is not called. HL_B2P33=palette the unit named (or "all") native; HL_B2P33_PALETTE=0|1 the unit off / on; HL_MATH=0 nothing native. Off by default; the gate hash is a placeholder, TO RETAKE by the integrator from the one check build's lift.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2p33.c:181`.
+
+#### `HL_B2R2` - developer
+
+Units: powf 0x85751000 the game's binary32 pow (table log2 / exp2 in binary64): answered for a normal positive x and a finite y whose result is normal and whose scaled exponent is inside the table's range; y == +1.0 returns x at once; the rest declined (the translated function runs). HL_B2R2=powf|all the units named native; HL_B2R2_POWF=0|1 one unit off / on HL_B2R2_LOG=1 count the calls and tell the counters every 10 s and at exit (default: no counting) HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate hashes are placeholders (00000000b2e6....), TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module: HL_REPLAY=0x85751000 (or all) in a RX_STORE_LOG=1 build.
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2r2.c:101`.
+
+#### `HL_B2R2_POWF` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2R3` - developer
+
+Notes: docs/native-engine/b2-rescue3.md. HL_B2R3=<unit names | all> the units named are native (their own name, as in each file's header) HL_B2R3_<NAME>=0|1 one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default. Every gate hash is a placeholder (hex strings starting 00000000b2e7), TO RETAKE by the integrator from the one check build's lift (nx2/hl_gates.py <gen> --hash <addr>).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_r3.h:46`.
+
+#### `HL_B2R4` - developer
+
+One unit each, in this file (own switches and counters; the shared hl_math.c stays as it is). Units: planebox 0x80029240 the "box against a plane set" overlap test (hl/math/PlaneBox.h), a pure leaf: no stores, no callee HL_B2R4=<units | all> the units named native (OFF by default, as the other units of the batch: ON only after the check build's replay is clean and the unit is measured cheaper than the translation) HL_B2R4_PLANEBOX=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) The gates' hashes are placeholders (TO RETAKE from the integrator's one check build: python -I nx2/hl_gates.py <gen> --hash 80029240; until then the lift leaves the function alone and the unit is inert). The write-log replay check of the generic module (hl_replay.c): HL_REPLAY=0x80029240 (or all) in a check build.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2r4.c:117`.
+
+#### `HL_B2R4_PLANEBOX` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
+
+#### `HL_B2R6` - developer
+
+A call it cannot answer exactly (a float flag, a NaN at a comparison, a range) declines: before the first store with no trace, after it with the work object put back from a snapshot and the translated function run from the start. HL_B2R6=epa|all the units named native; HL_B2R6_EPA=0|1 one unit off / on; HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate hash is a placeholder (00000000b2e60002), TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module: HL_REPLAY=0x8173b340 in a RX_STORE_LOG=1 build.
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2r6.c:68`.
+
+#### `HL_B2R6_EPA` - developer
+
+A call it cannot answer exactly (a float flag, a NaN at a comparison, a range) declines: before the first store with no trace, after it with the work object put back from a snapshot and the translated function run from the start. HL_B2R6=epa|all the units named native; HL_B2R6_EPA=0|1 one unit off / on; HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; the gate hash is a placeholder (00000000b2e60002), TO RETAKE by the integrator from the one check build's lift. The replay check of the generic module: HL_REPLAY=0x8173b340 in a RX_STORE_LOG=1 build.
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2r6.c:71` and 1 more place.
+
+#### `HL_CLOTH_EVERY` - developer
+
+HL_CLOTH_TIME=1 times every cloth world step; HL_CLOTH_REC=1 (world step) or 2 (integrate operator) records what a call writes and calls (a check build, RX_STORE_LOG=1); HL_CLOTH_EVERY=n records one call in n; HL_CLOTH_DUMP=<file> writes a line a recorded call (the net runs of the first HL_CLOTH_DUMP_N, default 200). Diagnostics for the native cloth work: SUBSYS2.
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cloth.c:421`.
+
+#### `HL_CLOTH_TIME` - developer
+
+HL_CLOTH_TIME=1 times every cloth world step; HL_CLOTH_REC=1 (world step) or 2 (integrate operator) records what a call writes and calls (a check build, RX_STORE_LOG=1); HL_CLOTH_EVERY=n records one call in n; HL_CLOTH_DUMP=<file> writes a line a recorded call (the net runs of the first HL_CLOTH_DUMP_N, default 200). Diagnostics for the native cloth work: SUBSYS2.
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cloth.c:421`.
 
 #### `HL_COOP_BASIS_AT` - developer
 
@@ -11119,7 +12109,7 @@ HL_COOP_MAXV=<m/s>: the most for 1 and 2, default 60) HL_COOP_TURN_SIGN=-1 (turn
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:120`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:121`.
 
 #### `HL_CULL_PROF` - developer
 
@@ -11129,7 +12119,7 @@ HL_COOP_MAXV=<m/s>: the most for 1 and 2, default 60) HL_COOP_TURN_SIGN=-1 (turn
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:121`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:122`.
 
 #### `HL_CULL_SECS` - developer
 
@@ -11139,7 +12129,7 @@ HL_COOP_MAXV=<m/s>: the most for 1 and 2, default 60) HL_COOP_TURN_SIGN=-1 (turn
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:120`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:121`.
 
 #### `HL_CULL_WAKE` - developer
 
@@ -11149,7 +12139,7 @@ HL_COOP_MAXV=<m/s>: the most for 1 and 2, default 60) HL_COOP_TURN_SIGN=-1 (turn
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:138`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:139`.
 
 #### `HL_CULL_WAKE_US` - developer
 
@@ -11159,7 +12149,17 @@ HL_COOP_MAXV=<m/s>: the most for 1 and 2, default 60) HL_COOP_TURN_SIGN=-1 (turn
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:138`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:139`.
+
+#### `HL_DAC0` - developer
+
+Notes: docs/native-engine/b2-g1.md. HL_DAC0=1 native (default off until the integrator's replay is clean; HL_MATH=0 turns it off too) HL_REPLAY=0x8003dac0 (a CHECK build: RX_STORE_LOG=1) the write-log replay of host/hl_replay.c on every call (docs/native-engine/replay.md). Name it alone: under a replay of the integrate operator every gate answers 0 (the nested rule).
+
+**Values:** text (`1`, `0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_dac0.c:153` and 1 more place.
 
 #### `HL_DISPATCH` - developer
 
@@ -11189,7 +12189,7 @@ HL_EXPO_GPU=1: the exposure meter's sums come to the game's CPU from the engine'
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_expo.cpp:21`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_expo.cpp:22`.
 
 #### `HL_EXPO_LAG` - developer
 
@@ -11199,7 +12199,7 @@ HL_EXPO_GPU=1: the exposure meter's sums come to the game's CPU from the engine'
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_expo.cpp:21`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_expo.cpp:22`.
 
 #### `HL_EXPO_WAIT_MS` - developer
 
@@ -11209,7 +12209,7 @@ HL_EXPO_GPU=1: the exposure meter's sums come to the game's CPU from the engine'
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_expo.cpp:76`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_expo.cpp:71`.
 
 #### `HL_FP_EYE_OUT` - developer
 
@@ -11230,6 +12230,36 @@ Link's head through its bone: its local scale 0 while first person is on, so the
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_main.c:1618`.
+
+#### `HL_INTEGRATE` - developer
+
+The mode with the "collide" bits 0x60 (a second routine, 0x80ab1820) and any virtual accessor are declined: the translation runs. HL_INTEGRATE=1 native (default off until the check passes; HL_MATH=0 turns it off too) HL_INTEGRATE_REPLAY=1 (a CHECK build: RX_STORE_LOG=1) the replay check of host/hl_replay.c on every call (=2 the control: the translation twice); the same as HL_REPLAY=0x8003d320 (docs/native-engine/replay.md). Other native units answer 0 while it runs. HL_INTEGRATE_SAMPLE=n every n-th call runs translated and timed (matched ticks a call in one run); HL_MATH_TIME=1 times the native calls Counters every 10 s and at exit.
+
+**Values:** text (`1`, `0`, `2` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_integrate.c:297` and 2 more places.
+
+#### `HL_INTEGRATE_REPLAY` - developer
+
+The mode with the "collide" bits 0x60 (a second routine, 0x80ab1820) and any virtual accessor are declined: the translation runs. HL_INTEGRATE=1 native (default off until the check passes; HL_MATH=0 turns it off too) HL_INTEGRATE_REPLAY=1 (a CHECK build: RX_STORE_LOG=1) the replay check of host/hl_replay.c on every call (=2 the control: the translation twice); the same as HL_REPLAY=0x8003d320 (docs/native-engine/replay.md). Other native units answer 0 while it runs.
+
+**Values:** text (`1`, `0`, `2` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_integrate.c:297` and 1 more place.
+
+#### `HL_JAC` - developer
+
+Declined (nothing written, the translated function runs): an FPCR with more than FZ, a point count outside 0..4, a value outside the exactness rules, the bounding-box helper path (deferred-list bit 4) and a contact modifier whose mask meets the pair's. HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_JAC=0|1 the unit off / on (default OFF until the replay check has passed) HL_JAC_LOG=1 counters every 10 s and at exit (also on whenever the unit is on) Replay (check builds, RX_STORE_LOG=1): HL_REPLAY=81779980 (docs/native-engine/replay.md). Result registers: none (void).
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_jac.c:70`.
 
 #### `HL_JOBGROUP` - developer
 
@@ -11291,6 +12321,16 @@ HL_JOB_LPT: bit 0 the dependents a finished job readies are pushed longest first
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `native/src/bridge/JobLen.h:37`.
 
+#### `HL_LIBM` - developer
+
+HL_LIBM unset = all on. HL_LIBM=acosf,atanf,...|all exactly the units named native (the others off); HL_LIBM=none every unit off HL_LIBM_<NAME>=0|1 the one unit off / on, over the rest (ACOSF, ACOS, ATANF, ATAN2F, TANF, EXPF, LOG10F, FMODF) HL_NATIVE_DEFAULTS=0 no default: the units are on only when HL_LIBM / HL_LIBM_<NAME> say so HL_LIBM_LOG=1 count calls / answers / declines per unit (plain increments) and tell them every 10 s and at exit HL_MATH=0 nothing native (hl_math.c's switch, read here too) A call is declined (the translation runs, nothing written) for an FPCR with a bit other than FZ, and for any argument outside the exactly-reproduced set (NaN, infinity, a subnormal operand or result, the guest's error paths).
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_libm.c:125`.
+
 #### `HL_LOWEND` - developer
 
 Not asked if you had set the Quality preset or the rows it sets. `HL_LOWEND=0` never measures, `HL_LOWEND=1` chooses the preset for one run, `HL_LOWEND_FPS` changes the 20. An options file with the old Low-end settings row On (`lowend_settings=1`) reads as this preset.
@@ -11313,13 +12353,13 @@ Not asked if you had set the Quality preset or the rows it sets. `HL_LOWEND=0` n
 
 #### `HL_MATH` - developer
 
-Units (names for HL_MATH_UNITS, as hl_math.c's): basis 0x814f9460 the frame builder over an array of 0x50-byte records (rotation matrix of a quaternion, or an orthonormal frame from two vectors; hl/math/Basis.h), called directly: HL_GATE A call takes the native path only when the thread's guest FPCR has no bit but FZ set and the kernel finds every value ordinary (hl/math/Exact.h); otherwise ("declined") the translated function runs, as before. HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_MATH_UNITS=basis these units native (as hl_math.c's; "all" every unit); without it, the validated units HL_MATH_CHECK=1 the differential check: each call computes the native answer, puts the output back, runs the translated function for real and compares every byte the call may write and the FPSR (counts and the first mismatches to the log).
+Notes: docs/native-engine/b2-rescue3.md. HL_B2R3=<unit names | all> the units named are native (their own name, as in each file's header) HL_B2R3_<NAME>=0|1 one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default. Every gate hash is a placeholder (hex strings starting 00000000b2e7), TO RETAKE by the integrator from the one check build's lift (nx2/hl_gates.py <gen> --hash <addr>).
 
-**Values:** text (`0`, `1` named). **Default:** unset.
+**Values:** text (`0` named). **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b1c.c:81` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b1c.c:81` and 43 more places.
 
 #### `HL_MATH_BODY_SCALAR` - developer
 
@@ -11329,7 +12369,7 @@ HL_MATH_DEACT=1: sil answers the deactivation check 0x81830268 natively (exact, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:384`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:385`.
 
 #### `HL_MATH_COLLIDE1_PLAIN` - developer
 
@@ -11339,7 +12379,7 @@ HL_MATH_DEACT=1: sil answers the deactivation check 0x81830268 natively (exact, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:394`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:395`.
 
 #### `HL_MATH_DEACT` - developer
 
@@ -11349,7 +12389,7 @@ HL_MATH_DEACT=1: sil answers the deactivation check 0x81830268 natively (exact, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:388`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:389`.
 
 #### `HL_MATH_OCC` - developer
 
@@ -11359,7 +12399,7 @@ HL_MATH_DEACT=1: sil answers the deactivation check 0x81830268 natively (exact, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:409`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:410`.
 
 #### `HL_MATH_SHAPE_BOXES` - developer
 
@@ -11369,7 +12409,7 @@ HL_MATH_DEACT=1: sil answers the deactivation check 0x81830268 natively (exact, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:386`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:387`.
 
 #### `HL_MATH_SINF` - developer
 
@@ -11379,7 +12419,7 @@ HL_MATH_DEACT=1: sil answers the deactivation check 0x81830268 natively (exact, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:390`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:391`.
 
 #### `HL_MATH_SKIN` - developer
 
@@ -11389,7 +12429,7 @@ HL_MATH_DEACT=1: sil answers the deactivation check 0x81830268 natively (exact, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:392`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:393`.
 
 #### `HL_MATH_SWEPT_CAST` - developer
 
@@ -11399,7 +12439,7 @@ HL_MATH_DEACT=1: sil answers the deactivation check 0x81830268 natively (exact, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:396`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_math.c:397`.
 
 #### `HL_MATH_TIME` - developer
 
@@ -11409,7 +12449,7 @@ HL_MATH_DEACT=1: sil answers the deactivation check 0x81830268 natively (exact, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b1c.c:81` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b1c.c:81` and 3 more places.
 
 #### `HL_MATH_UNITS` - developer
 
@@ -11589,7 +12629,7 @@ HL_MEM_TRIM_ARENAS=<seconds> (FOOT2, 23 Nov 2026; off by default): the graphics 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:420`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:610`.
 
 #### `HL_METER_DELAY_MS` - developer
 
@@ -11599,7 +12639,7 @@ HL_MEM_TRIM_ARENAS=<seconds> (FOOT2, 23 Nov 2026; off by default): the graphics 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:421`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:611`.
 
 #### `HL_MODMGR_ARGS` - developer
 
@@ -11621,6 +12661,26 @@ HL_JOBGROUP_CHECK=1: its invariants are counted and the counters logged every 10
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_jobs.c:169`.
 
+#### `HL_NATIVE_DEFAULTS` - developer
+
+Runs before every unit's own constructor (priority 101) and only fills a switch nobody set, so HL_<UNIT>=0 / HL_MATH=0 still turn a unit off. HL_NATIVE_DEFAULTS=0 skips the whole list. (arc: this fork sets the list only with HL_NATIVE_DEFAULTS=1. Two units of the same batch read null in Kokiri and Kokiri was not among the zones replayed, so they wait for a run there.
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_libm.c:127` and 1 more place.
+
+#### `HL_NODETICK` - developer
+
+The recursion into the node's children is native (no gate between levels). HL_NODETICK=1 native (default off until the replay is clean; HL_MATH=0 turns it off too) HL_REPLAY=0x800e98c0 (a CHECK build: RX_STORE_LOG=1) the generic replay of host/hl_replay.c on every call (the nested rule: the callees run translated, and a call that comes while a replay runs is not gated) HL_NODETICK_SAMPLE=n every n-th call runs translated and timed (matched ticks a call in one run); HL_MATH_TIME=1 times the native calls Counters every 10 s and at exit: calls, nodes walked, nodes with a byte-code program, instructions run, calls back into the translation.
+
+**Values:** text (`1`, `0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g2.c:116`.
+
 #### `HL_NV_CACHE_DIR` - developer
 
 (QUICK1, HL_NV_CACHE_DIR; idea: Rekarina's notes, 2026-11) The NVIDIA driver's own shader cache, kept beside the game instead of in the shared per-user default (Windows: %LOCALAPPDATA%\NVIDIA\DXCache and GLCache, on C:; Linux: ~/.nv), which is 1 GB for every program on the machine and, once full, drops entries to make room: Rekarina measured in-play pipeline builds at 533 ms on average (2.6 s at most) against 2-5 ms with the cache moved and enlarged. Our own VkPipelineCache (vk_draw.cpp pcache_init) holds what the driver hands back to it, ~1.1 GB, but the driver reports most precompiled pipelines as "not found in the app's cache" (~460 of ~12,900 here) and serves them from its own, so a driver cache that was evicted still costs a compile.
@@ -11640,6 +12700,36 @@ It was off by default from 26 Nov 2026 (one-frame brightness flashes while the c
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_main.c:754`.
+
+#### `HL_P05` - developer
+
+Everything it calls stays translated: the walker's refresh routine 0x81855f40 and the virtual callbacks (node class table, key source) through the runtime. HL_P05=walk the units named (a list, or "all") native; HL_P05_WALK=0|1 the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) HL_MATH_PROBE_SOLVER=1 the unit stays off: the contact solver's probe counts hits inside 0x81855ca0 (a HL_PROBED_HOOK of hl_math.c), which a native body would not reach. Off by default; the gate's hash is a placeholder (hex, never matches), TO RETAKE by the integrator from the one check build's lift (python -I nx2/hl_gates.py <gen> --hash 81855ca0).
+
+**Values:** text (`0`, `1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_p05.c:122`.
+
+#### `HL_P06` - developer
+
+Units: clone 0x80561a20 the copy of a bit-set record (hl/p06/Clone.h): the destination image is built natively, stored by byte runs uniform 0x80364ee0 the reset of a uniform-block collection (hl/p06/Uniform.h); its memset callee stays translated extent 0x803a70c0 the support-distance query of a collision shape (hl/p06/Extent.h); the shape's methods, the child bounds function 0x803a7b50, the prepare check 0x803a6c80 and the recursion into itself stay translated HL_P06=clone,uniform the units named (a list, or "all") native; HL_P06_<UNIT>=0|1 (CLONE, UNIFORM, EXTENT) the one unit off / on HL_MATH=0 nothing native (hl_math.c's switch, read here too) Off by default; every hash below is a placeholder (TO RETAKE by the integrator from the one check build's lift: python -I nx2/hl_gates.py <gen> --hash <addr>; the placeholders are hex strings starting 00000000b206 so that they never match).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_p06.c:177`.
+
+#### `HL_P06_UNIFORM` - developer
+
+undocumented: host/hl_native_defaults.c:26 reads it as a text value: `if (!getenv(on_by_default[i])) _putenv_s(on_by_default[i], "1");`. No comment in the source says what it changes.
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_native_defaults.c:26`.
 
 #### `HL_PHASE_OVERLAP` - developer
 
@@ -11813,13 +12903,13 @@ undocumented: gpu/vk/vk_replay.cpp:8321 (in `thread_main()`) reads it as a text 
 
 #### `HL_PROBES` - developer
 
-undocumented: nx2/hl_gates.py:226 reads it as a text value: `return os.environ.get("HL_PROBES", "").strip().lower() in ("1", "on", "true", "yes")`. No comment in the source says what it changes.
+undocumented: nx2/hl_gates.py:229 reads it as a text value: `return os.environ.get("HL_PROBES", "").strip().lower() in ("1", "on", "true", "yes")`. No comment in the source says what it changes.
 
 **Values:** text (`1` named). **Default:** .
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `nx2/hl_gates.py:226`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `nx2/hl_gates.py:229`.
 
 #### `HL_PROG_MEMO` - developer
 
@@ -11839,7 +12929,7 @@ undocumented: nx2/hl_gates.py:226 reads it as a text value: `return os.environ.g
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:167`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:195`.
 
 #### `HL_RB_LAG` - developer
 
@@ -11849,7 +12939,7 @@ undocumented: nx2/hl_gates.py:226 reads it as a text value: `return os.environ.g
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:26` and 2 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:27` and 2 more places.
 
 #### `HL_RB_LAG_KEEP` - developer
 
@@ -11859,7 +12949,7 @@ HL_RB_LAG_KEEP=0: as before 2026-11-23 (A/B): every learned range's binding is s
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:230`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:266`.
 
 #### `HL_RB_LAG_WAIT_MS` - developer
 
@@ -11869,7 +12959,7 @@ HL_RB_LAG_CHECK=1: the old path runs and the ring is compared with what it read 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:26`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:27`.
 
 #### `HL_RB_PICK` - developer
 
@@ -11879,7 +12969,7 @@ HL_RB_LAG_CHECK=1: the old path runs and the ring is compared with what it read 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:444`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:634`.
 
 #### `HL_RB_R2` - developer
 
@@ -11889,7 +12979,7 @@ HL_RB_LAG_CHECK=1: the old path runs and the ring is compared with what it read 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7317`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7687`.
 
 #### `HL_RB_R3` - developer
 
@@ -11899,7 +12989,7 @@ HL_RB_LAG_CHECK=1: the old path runs and the ring is compared with what it read 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7323`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7693`.
 
 #### `HL_RB_TEST_DIRECT` - developer
 
@@ -11909,7 +12999,7 @@ HL_RB_LAG_CHECK=1: the old path runs and the ring is compared with what it read 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:570` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:760` and 1 more place.
 
 #### `HL_REGION_KEEP` - developer
 
@@ -11940,6 +13030,46 @@ That memset is the cost; no fault is taken by a loader, and nothing is read by t
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_regionkeep.c:55`.
+
+#### `HL_REPLAY` - developer
+
+(Not hl_replay_wanted: the replay unit's own constructor may run after this one. HL_REPLAY set at all raises the flag; the gate itself answers 0 unless the unit is on or replayed, and start() sets the exact value at the first call).
+
+**Values:** text. **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_b2g13.c:142` and 1 more place.
+
+#### `HL_REPLAY_CONTROL` - developer
+
+HL_REPLAY=<addresses | all> (a check build, RX_STORE_LOG=1): the guest functions whose native unit is replayed against the translation on every call (hex, 0x optional, separated by commas, spaces or semicolons); HL_REPLAY_CONTROL=1 runs the translation twice instead (the method's own noise); HL_REPLAY_EVERY=n replays one call in n; HL_REPLAY_LOG=n logs the first n mismatches of a unit (default 12); HL_REPLAY_REPORT_S=n seconds between the counter lines (default 60; also at exit). docs/native-engine/replay.md. Idempotent (constructors run in any order).
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_replay.c:270`.
+
+#### `HL_REPLAY_EVERY` - developer
+
+HL_REPLAY=<addresses | all> (a check build, RX_STORE_LOG=1): the guest functions whose native unit is replayed against the translation on every call (hex, 0x optional, separated by commas, spaces or semicolons); HL_REPLAY_CONTROL=1 runs the translation twice instead (the method's own noise); HL_REPLAY_EVERY=n replays one call in n; HL_REPLAY_LOG=n logs the first n mismatches of a unit (default 12); HL_REPLAY_REPORT_S=n seconds between the counter lines (default 60; also at exit). docs/native-engine/replay.md. Idempotent (constructors run in any order).
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_replay.c:270`.
+
+#### `HL_REPLAY_REPORT_S` - developer
+
+HL_REPLAY=<addresses | all> (a check build, RX_STORE_LOG=1): the guest functions whose native unit is replayed against the translation on every call (hex, 0x optional, separated by commas, spaces or semicolons); HL_REPLAY_CONTROL=1 runs the translation twice instead (the method's own noise); HL_REPLAY_EVERY=n replays one call in n; HL_REPLAY_LOG=n logs the first n mismatches of a unit (default 12); HL_REPLAY_REPORT_S=n seconds between the counter lines (default 60; also at exit). docs/native-engine/replay.md. Idempotent (constructors run in any order).
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_replay.c:271`.
 
 #### `HL_SCHED_DETACH` - developer
 
@@ -12099,7 +13229,7 @@ HOS_OPT_PERF_PACE, gpu/vk/perf_parts.h (what this thread waited on since its las
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2713`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2875`.
 
 #### `HL_UBO_MEMO` - developer
 
@@ -12143,7 +13273,7 @@ HL_WRAP_TEST=1 (off by default): the function-wrap proof. Wraps f_800219e0, a ge
 
 ## Host and OS (`HOS_*` and the system's variables)
 
-151 switches of the Horizon OS layer, the window and the system.
+155 switches of the Horizon OS layer, the window and the system.
 
 ### Frame rate and timing
 
@@ -12297,7 +13427,7 @@ No virtual cores; the cores the game sees (6); no core kept for the replay (one 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:150`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:304`.
 
 #### `HOS_CORE_COUNT` - developer
 
@@ -12307,7 +13437,7 @@ TICK-062 A10, HOS_CORE_COUNT=1 (diagnostic, no behaviour change): per guest thre
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1135`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1300`.
 
 #### `HOS_CV_SIGNAL_FAST` - developer
 
@@ -12407,7 +13537,7 @@ The core a thread runs on. Most of TOTK's threads have no ideal core (-2, "use d
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:125`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:277`.
 
 #### `HOS_POLL_SLEEP_NS` - developer
 
@@ -12417,7 +13547,7 @@ HOS_POLL_SLEEP_NS=<ns> (experiment): a guest sleep of up to 100 us lasts at most
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1178`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1343`.
 
 #### `HOS_PRIO` - developer
 
@@ -12427,7 +13557,7 @@ The first matching entry wins. (2026-10-20: the castle's MainThread and ModuleSy
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:910`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1067`.
 
 #### `HOS_RELEASE_KEEP_CORE` - player
 
@@ -12447,7 +13577,7 @@ No virtual cores; the cores the game sees (6); no core kept for the replay (one 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:845`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1002`.
 
 #### `HOS_SHORT_SLEEP_PAUSE` - developer
 
@@ -12467,17 +13597,17 @@ The game's sleeps under a millisecond (SleepThread): `0` all short sleeps yield 
 
 **When a player would use it:** Short sleeps cost CPU time: `=1` waits on the timer instead of yielding.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1023` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1181` and 1 more place.
 
 #### `HOS_SPIN_ALWAYS` - developer
 
-undocumented: host/nn_os_sync.c:459 (in `spin_begin()`) reads it as a text value: `if (adaptive < 0) adaptive = getenv("HOS_SPIN_ALWAYS") == NULL;`. No comment in the source says what it changes.
+undocumented: host/nn_os_sync.c:466 (in `spin_begin()`) reads it as a text value: `if (adaptive < 0) adaptive = getenv("HOS_SPIN_ALWAYS") == NULL;`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:459`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:466`.
 
 #### `HOS_SPIN_AUTO` - developer
 
@@ -12487,13 +13617,13 @@ undocumented: host/nn_os_sync.c:459 (in `spin_begin()`) reads it as a text value
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:886`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1043`.
 
 #### `HOS_SPIN_US` - developer
 
-undocumented: host/hos_svc.c:138 (in `spin_for_release()`) reads it as a text value: `const char *e = getenv("HOS_SPIN_US");`. No comment in the source says what it changes.
+(HOS_VC_STAT: the adaptive rule skipped it, or HOS_SPIN_US=0).
 
-**Values:** text. **Default:** unset.
+**Values:** text (`0` named). **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
@@ -12537,7 +13667,7 @@ No virtual cores; the cores the game sees (6); no core kept for the replay (one 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1512`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1686`.
 
 #### `HOS_VCORE_ESCAPE_EQ_US` - developer
 
@@ -12547,7 +13677,7 @@ A waiter better than a holder asks it to give the core up (vc_kick), which it do
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1881`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:2089`.
 
 #### `HOS_VCORE_ESCAPE_US` - developer
 
@@ -12557,7 +13687,7 @@ A waiter better than a holder asks it to give the core up (vc_kick), which it do
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1882`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:2090`.
 
 #### `HOS_VCORE_SLICE_US` - developer
 
@@ -12567,7 +13697,7 @@ The worst holder worse than t on a core t may use gives it up at its next checkp
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1883`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:2091`.
 
 #### `HOS_VCORE_STARVE_US` - developer
 
@@ -12577,7 +13707,7 @@ A game thread that has waited this long for a virtual core (default 1000000, 1 s
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1884`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:2092`.
 
 #### `HOS_VCORE_WHERE` - developer
 
@@ -12587,7 +13717,17 @@ HOS_VCORE_WHERE=all (diagnostic): at each of the first 12 escapes, where every t
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1798`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:2006`.
+
+#### `HOS_VC_YIELD_PRIO` - developer
+
+(CRIT3) HOS_VC_YIELD_PRIO=1: a guest yield returns without the scheduler lock when no waiter for its core is as good or better or starved (on by default; HOS_VC_YIELD_PRIO=0 turns it off).
+
+**Values:** text (`1`, `0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:2292`.
 
 #### `HOS_WEB_SPIN_SLEEP` - developer
 
@@ -12597,7 +13737,7 @@ The web has no high-resolution timer, and its clock is a call into JavaScript: s
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1003`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1161`.
 
 #### `HOS_XINPUT_THREAD` - developer
 
@@ -12751,7 +13891,7 @@ HOS_NVN_CALL_REF=1 (see flatten): not with the draw capture's list markers or th
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2275`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2415`.
 
 #### `HOS_NVN_HOLD` - developer
 
@@ -12761,7 +13901,7 @@ HOS_NVN_CALL_REF=1 (see flatten): not with the draw capture's list markers or th
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1218`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1226`.
 
 #### `HOS_NVN_HOLD_LINGER_US` - developer
 
@@ -12771,7 +13911,7 @@ HOS_NVN_CALL_REF=1 (see flatten): not with the draw capture's list markers or th
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1221`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1229`.
 
 #### `HOS_NVN_HOLD_PRIO` - developer
 
@@ -12781,7 +13921,7 @@ HOS_NVN_CALL_REF=1 (see flatten): not with the draw capture's list markers or th
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1205`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1213`.
 
 #### `HOS_NVN_NO_SWEEP` - developer
 
@@ -12791,7 +13931,7 @@ HOS_NVN_NO_SWEEP=1: not. "COPYMARK" (hookshot) A slice of the buckets at a time:
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1970`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2109`.
 
 #### `HOS_NVN_POLL_AWAY` - developer
 
@@ -12801,7 +13941,7 @@ HOS_NVN_NO_SWEEP=1: not. "COPYMARK" (hookshot) A slice of the buckets at a time:
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1331`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1340`.
 
 #### `HOS_NVN_POLL_HONEST` - developer
 
@@ -12811,7 +13951,7 @@ HOS_NVN_NO_SWEEP=1: not. "COPYMARK" (hookshot) A slice of the buckets at a time:
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1337`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1346`.
 
 #### `HOS_NVN_REC_SHIFT` - developer
 
@@ -12821,7 +13961,7 @@ HOS_NVN_REC_SHIFT=12: by page.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2190`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2330`.
 
 #### `HOS_NVN_STRICT` - developer
 
@@ -12831,7 +13971,7 @@ HOS_NVN_REC_SHIFT=12: by page.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:4028`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:4221`.
 
 ### System and services
 
@@ -12903,7 +14043,7 @@ The API is synchronous and single-stream: mf_av1_decode takes one temporal unit 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1547`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1721`.
 
 #### `HOS_BG_RUN_US` - developer
 
@@ -12913,7 +14053,7 @@ HOS_BG_CAP=auto: the physical cores the game's threads have (the host's, less th
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1547`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1721`.
 
 #### `HOS_BG_THROTTLE` - developer
 
@@ -12923,7 +14063,7 @@ HOS_BG_CAP=auto: the physical cores the game's threads have (the host's, less th
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:2114`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:2359`.
 
 #### `HOS_BG_WAIT_US` - developer
 
@@ -12933,7 +14073,7 @@ HOS_BG_CAP=auto: the physical cores the game's threads have (the host's, less th
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1547`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1721`.
 
 #### `HOS_COND_RECORD` - developer
 
@@ -12943,7 +14083,17 @@ HOS_COND_RECORD (a test, default 0: conditions read at replay). 1: words seen ho
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2495`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2641`.
+
+#### `HOS_CULL_YIELD` - developer
+
+(CRIT3) HOS_CULL_YIELD=1: the culling poll (f_800998a0) keeps its virtual core over a look-again round unless a waiter as good or better wants it (off by default).
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_cull.c:291`.
 
 #### `HOS_DISCORD` - developer
 
@@ -12983,7 +14133,7 @@ Events (nn::os Event, LightEvent, SystemEvent) signalled, waited on and cleared 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:761`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:786`.
 
 #### `HOS_FIXED_TIME` - developer
 
@@ -13097,13 +14247,13 @@ undocumented: gpu/vk/vk_vma.cpp:127 (in `tag_mapped()`) reads it as an on/off sw
 
 #### `HOS_KEEP_DEAD_OBJECTS` - developer
 
-undocumented: host/nn_os_sync.c:122 (in `bury_locked()`) reads it as an on/off switch: `if (keep < 0) keep = getenv("HOS_KEEP_DEAD_OBJECTS") != NULL;`. No comment in the source says what it changes.
+undocumented: host/nn_os_sync.c:129 (in `bury_locked()`) reads it as an on/off switch: `if (keep < 0) keep = getenv("HOS_KEEP_DEAD_OBJECTS") != NULL;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:122`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:129`.
 
 #### `HOS_KWAKE_AFTER_UNLOCK` - developer
 
@@ -13133,7 +14283,7 @@ HOS_LONG_WAITS=1 (diagnostic): an untimed wait still blocked after 5 s is logged
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:925`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:950`.
 
 #### `HOS_MARK_BITMAP_ALL` - developer
 
@@ -13183,7 +14333,7 @@ Every change of an object with a WaitAny waiting takes `mw_lock`. By default 256
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:436`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:443`.
 
 #### `HOS_MW_WAKE` - developer
 
@@ -13193,7 +14343,7 @@ O: the object that changed. Only an object some holder links into a multi-wait c
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:435`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:442`.
 
 #### `HOS_NOACCESS_RAM` - developer
 
@@ -13203,7 +14353,7 @@ O: the object that changed. Only an object some holder links into a multi-wait c
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6291` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6645` and 1 more place.
 
 #### `HOS_NO_HANDOFF` - developer
 
@@ -13213,7 +14363,7 @@ HOS_NO_HANDOFF=1: the old way (any thread may take a mutex a signal's waiter is 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:559`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:573`.
 
 #### `HOS_NO_MOVIES` - developer
 
@@ -13233,7 +14383,7 @@ The game's graphics recording job locks one mutex per slot of a table of slots, 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:252`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:259`.
 
 #### `HOS_NO_OBJ_CACHE` - developer
 
@@ -13243,7 +14393,7 @@ An entry holds while its object is still that address's and of the kind asked fo
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:300`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:307`.
 
 #### `HOS_NO_PACING` - developer
 
@@ -13257,13 +14407,13 @@ Frame pacing for the native NVN layer's window (nvn_native.c) ---- The game acqu
 
 #### `HOS_NO_PRIORITIES` - developer
 
-undocumented: host/hos_thread.c:140 (in `hos_thread_boost()`) reads it as an on/off switch: `if (off < 0) off = getenv("HOS_NO_PRIORITIES") != NULL;`. No comment in the source says what it changes.
+undocumented: host/hos_thread.c:294 (in `hos_thread_boost()`) reads it as an on/off switch: `if (off < 0) off = getenv("HOS_NO_PRIORITIES") != NULL;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:140`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:294`.
 
 #### `HOS_NO_RENDERER_WAIT` - developer
 
@@ -13313,7 +14463,7 @@ TICK-062 A4/B7, HOS_OBJ_PACK=1: the slot pointer and its key side by side (strid
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:170`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:177`.
 
 #### `HOS_OCB_HOLD_MS` - developer
 
@@ -13333,7 +14483,7 @@ HOS_OCB_HOLD_MS (default 2000): how many ms a new neighbouring map must stay the
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:919`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1076`.
 
 #### `HOS_OOT_CHEATS` - player
 
@@ -13383,7 +14533,7 @@ undocumented: host/hos_main.c:1263 (in `oot_teleport()`) reads it as a text valu
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1398`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1407`.
 
 #### `HOS_OS_YIELD` - developer
 
@@ -13393,7 +14543,7 @@ undocumented: host/hos_main.c:1263 (in `oot_teleport()`) reads it as a text valu
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:971`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1128`.
 
 #### `HOS_PGO` - developer
 
@@ -13413,7 +14563,7 @@ HOS_PIN=<name part>=<hex mask>,...[,*=<hex mask>] (experiment): host CPU affinit
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:909`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1066`.
 
 #### `HOS_POWER_THROTTLING` - developer
 
@@ -13433,7 +14583,7 @@ undocumented: host/hos_main.c:88 (in `no_power_throttling()`) reads it as a text
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:1061`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:1086`.
 
 #### `HOS_PREFAULT` - developer
 
@@ -13495,6 +14645,16 @@ HOS_SCAN_DT=<file prefix> (diagnostic): writes every float in guest memory betwe
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_main.c:2434`.
 
+#### `HOS_SOUND_QUEUE_LOCK` - developer
+
+HOS_SOUND_QUEUE_LOCK=0: the sound stop queue's adder (f_833316a0) runs with no lock, as the game ships it. On by default: it runs with the queue's own mutex held, as the queue's other users do (the crash entering adult Lost Woods).
+
+**Values:** text (`0` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hl_sound_queue.c:43`.
+
 #### `HOS_STALL_MS` - developer
 
 (Claw 20/12) The stall watch, HOS_STALL_MS=<ms> (100 by default; 0: off): a host thread looks every 20 ms how long since the game's last present. Past that, and again at 500 ms, 1 s, 2 s and every 2 s after, it logs where the game's threads are (HOS_STALL_THREADS, names with commas: sead::MainThread and BaseProcExecutor0 by default; host/hos_thread.c's hos_thread_where: HeyListen.exe+<offset> and the guest lr, the guest frame chain too from 2 s) and the file call in progress (host/nn_fs.c), and how long the stop lasted once the presents come back.
@@ -13533,7 +14693,17 @@ Over the options file: Resolution 100% (non-zero: Auto), Game speed Per frame (1
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1328`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1493`.
+
+#### `HOS_VC_STAT` - developer
+
+(CRIT3) HOS_VC_STAT=1 (measurement): "vcstat:" log lines every 5 s, per thread class: vc_lock takes and contention, vcore waits by the holder's priority, yields, guest sleeps, the culling poll's rounds, the nn::os spins, context switches (off by default).
+
+**Values:** text (`1` named). **Default:** unset.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:112`.
 
 #### `HOS_VC_YIELD_FAST` - developer
 
@@ -13543,7 +14713,7 @@ A yield takes the virtual-core lock every time, and twice when it gives the core
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:2048`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:2273`.
 
 #### `HOS_VI_DOUBLE` - developer
 
@@ -13583,17 +14753,17 @@ HOS_WAIT_WHO=<thread name> (diagnostic): which threads (and guest callers) signa
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:985`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:1010`.
 
 #### `HOS_WAIT_WHO_LR` - developer
 
-undocumented: host/nn_os_sync.c:987 (in `who_note_wait()`) reads it as a text value: `const char *l = getenv("HOS_WAIT_WHO_LR");`. No comment in the source says what it changes.
+undocumented: host/nn_os_sync.c:1012 (in `who_note_wait()`) reads it as a text value: `const char *l = getenv("HOS_WAIT_WHO_LR");`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:987`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:1012`.
 
 #### `HOS_WAKE_LAT` - developer
 
@@ -13603,7 +14773,7 @@ HOS_WAKE_LAT=1 (diagnostic): for event and message queue waits by thread, every 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:819`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:844`.
 
 #### `HOS_WS_FLOOR_HARD` - developer
 
@@ -13627,13 +14797,13 @@ Sets this process's working-set minimum by the rule above, from env (getenv("HOS
 
 #### `LONGSHOT_PREPARE_ONLY` - developer
 
-undocumented: gpu/vk/vk_draw.cpp:12249 (in `start_trim_later()`) reads it as a text value: `const char* prepare_only = getenv("LONGSHOT_PREPARE_ONLY");`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_draw.cpp:12308 (in `start_trim_later()`) reads it as a text value: `const char* prepare_only = getenv("LONGSHOT_PREPARE_ONLY");`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In the process environment (or in a file named by `HOS_ENV_FILE`); `hookshot_env.txt` refuses this one. **Read at:** `gpu/vk/vk_draw.cpp:12249` and 1 more place.
+**Set it:** In the process environment (or in a file named by `HOS_ENV_FILE`); `hookshot_env.txt` refuses this one. **Read at:** `gpu/vk/vk_draw.cpp:12308` and 1 more place.
 
 #### `SteamDeck` - developer
 
@@ -13795,7 +14965,7 @@ No crash window: the helper (`HeyListen --crash-watch <pid> <run id> <game folde
 
 ## Diagnostics and logging
 
-328 switches for logs, dumps, profiles and checks.
+329 switches for logs, dumps, profiles and checks.
 
 ### Logs and traces
 
@@ -13857,7 +15027,7 @@ The game's semantics are kept: a job is pushed only once it is ready, as before;
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:230`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:385`.
 
 #### `HOS_LOG_QPC` - diagnostic
 
@@ -13867,7 +15037,7 @@ Every log line ends with ` @qpc <ticks>`, the clock of PresentMon's `TimeInQPC` 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:373`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:528`.
 
 #### `HOS_LOG_SYNC` - diagnostic
 
@@ -13877,7 +15047,7 @@ Lines are written by log_main, not by the thread that logs: a write that blocks 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:310`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:465`.
 
 #### `HOS_MAP_TRACE` - diagnostic
 
@@ -13897,7 +15067,7 @@ HOS_MUTEX_TRACE=<ms> (diagnostic): waits longer than that are logged with the th
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:593`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:607`.
 
 #### `HOS_MUTEX_WATCH` - diagnostic
 
@@ -13907,7 +15077,7 @@ HOS_MUTEX_TRACE=<ms> (diagnostic): waits longer than that are logged with the th
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:644`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:658`.
 
 #### `HOS_NEW_NULL_LOG` - diagnostic
 
@@ -13927,7 +15097,7 @@ HOS_MUTEX_TRACE=<ms> (diagnostic): waits longer than that are logged with the th
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:3060`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:3232`.
 
 #### `HOS_NVN_DEVINFO_LOG` - diagnostic
 
@@ -13961,13 +15131,13 @@ undocumented: host/nvn_native.c:70 (in `nvn_log_on()`) reads it as an on/off swi
 
 #### `HOS_NVN_SYNC_LOG` - diagnostic
 
-A fence: everything submitted to the queue so far is done HOS_NVN_SYNC_LOG=1 or the live "!synclog" (debugging): fences, sync waits and event reads, with the caller (also the live input file's "!synclog": nn_hid.c) (the first 30000 calls; HOS_NVN_SYNC_LOG=<n>: from the n-th present on, 400 calls).
+A fence: everything submitted to the queue so far is done HOS_NVN_SYNC_LOG=1 or the live "!synclog" (debugging): fences, sync waits and event reads, with the caller (also the live input file's "!synclog": nn_hid.c) (the first 30000 calls; HOS_NVN_SYNC_LOG=<n>: from the n-th present on, 400 calls) (the setting in one word: -1 not read yet, 0 unset, else set, from the present it names when over 1. Two words, a second first caller could see it set before its present and log from the start).
 
-**Values:** a whole number (`1` in the description). **Default:** 0.
+**Values:** text (`1` named). **Default:** unset.
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1135`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1138`.
 
 #### `HOS_NVN_WATCH_DRAW` - diagnostic
 
@@ -13977,17 +15147,17 @@ HOS_NVN_WATCH_DRAW=<index count> (debugging): who records indexed draws of that 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2854`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:3026`.
 
 #### `HOS_NVN_WATCH_DRAW_THREAD` - diagnostic
 
-undocumented: host/nvn_native.c:2859 (in `watch_draw()`) reads it as a text value: `const char *only = getenv("HOS_NVN_WATCH_DRAW_THREAD");`. No comment in the source says what it changes.
+undocumented: host/nvn_native.c:3031 (in `watch_draw()`) reads it as a text value: `const char *only = getenv("HOS_NVN_WATCH_DRAW_THREAD");`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2859`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:3031`.
 
 #### `HOS_NVN_WATCH_RT` - diagnostic
 
@@ -13997,7 +15167,7 @@ HOS_NVN_WATCH_RT=<guest hex> (debugging): who sets that render target, as guest 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2546`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2692`.
 
 #### `HOS_NVN_WATCH_TEX` - diagnostic
 
@@ -14007,7 +15177,7 @@ HOS_NVN_WATCH_TEX=<handle hex> (debugging): who binds that texture handle, as gu
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2787`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2949`.
 
 #### `HOS_PRESENT_TRACE` - diagnostic
 
@@ -14027,7 +15197,7 @@ The game's frame limiter, VRR flags and nominal rate every 300 presents; a CSV l
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:1163`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:1188`.
 
 #### `HOS_RB_LR_LOG` - diagnostic
 
@@ -14047,7 +15217,7 @@ CPU writes are seen through write watch (stream R2, HOS_RB_LR_LOG=1) the CPU's r
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1963`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2102`.
 
 #### `HOS_RES_LOG` - diagnostic
 
@@ -14077,7 +15247,7 @@ HOS_SLEEP_LOG=1 (diagnostic): guest sleeps by caller (LR) every 5 s: count, aske
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1183` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1348` and 1 more place.
 
 #### `HOS_SPEED_LOG` - diagnostic
 
@@ -14117,17 +15287,17 @@ HOS_TICK_LOG=1 (diagnostic): who reads the clock, by caller (LR), every 5 s.
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1314`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1479`.
 
 #### `HOS_TLS_TRACE` - diagnostic
 
-undocumented: host/hos_thread.c:671 (in `thread_main()`) reads it as a text value: `if (hos_trace || getenv("HOS_TLS_TRACE"))`. No comment in the source says what it changes.
+undocumented: host/hos_thread.c:828 (in `thread_main()`) reads it as a text value: `if (hos_trace || getenv("HOS_TLS_TRACE"))`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:671`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:828`.
 
 #### `HOS_TRACE` - diagnostic
 
@@ -14147,7 +15317,7 @@ HOS_VCORE_LOG=1 (diagnostic): with the "vcores:" line, each thread that waited f
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1660`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/hos_thread.c:1868`.
 
 #### `HOS_VIDEO_LOG` - diagnostic
 
@@ -14187,7 +15357,7 @@ HOS_WAIT_LOG=1 (diagnostic): event waits by guest caller and thread every 5 s (c
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:922`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:947`.
 
 #### `HOS_WATCH` - diagnostic
 
@@ -14517,7 +15687,7 @@ RX_NVN_WATCH_TEX=<w>x<h> (debugging): who writes the storage of textures that si
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:589` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:608` and 1 more place.
 
 #### `RX_NVN_WATCH_TEXELS_SRC` - diagnostic
 
@@ -14527,7 +15697,7 @@ RX_NVN_WATCH_TEXELS_SRC=<width>x<height>: only uploads into textures that size.
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:589` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:608` and 1 more place.
 
 #### `RX_OCCLUSION_LOG` - diagnostic
 
@@ -14687,7 +15857,7 @@ NVIDIA DLSS and Reflex for one run: the readme's NVIDIA DLSS section. `RX_VK_DLS
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9110`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9166`.
 
 #### `RX_VK_EXPOSURE_LOG` - diagnostic
 
@@ -14697,7 +15867,7 @@ NVIDIA DLSS and Reflex for one run: the readme's NVIDIA DLSS section. `RX_VK_DLS
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7261` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7317` and 1 more place.
 
 #### `RX_VK_FEED_LOG` - diagnostic
 
@@ -14767,7 +15937,7 @@ A developer's bisection of what `RX_VK_FOLD_PSEUDO` changes in a picture. Progra
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4478`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:4644`.
 
 #### `RX_VK_LOG_ADDR` - diagnostic
 
@@ -14777,7 +15947,7 @@ A developer's bisection of what `RX_VK_FOLD_PSEUDO` changes in a picture. Progra
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:523` and 3 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:542` and 3 more places.
 
 #### `RX_VK_LOG_B2T` - diagnostic
 
@@ -14797,7 +15967,7 @@ A developer's bisection of what `RX_VK_FOLD_PSEUDO` changes in a picture. Progra
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7834`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:7837`.
 
 #### `RX_VK_LOG_BIG_COPY` - diagnostic
 
@@ -14827,7 +15997,7 @@ undocumented: gpu/vk/eden/shader_recompiler/frontend/maxwell/indirect_branch_tab
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6230`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6281`.
 
 #### `RX_VK_LOG_COPY` - diagnostic
 
@@ -14887,7 +16057,7 @@ undocumented: gpu/vk/vk_draw.cpp:375 reads it as an on/off switch: `bool log_dra
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8920`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8976`.
 
 #### `RX_VK_LOG_HITS` - diagnostic
 
@@ -14917,7 +16087,7 @@ undocumented: gpu/vk/vk_draw.cpp:3539 (in `texture_view_of()`) reads it as an on
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1058` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1077` and 1 more place.
 
 #### `RX_VK_LOG_INVALIDATE` - diagnostic
 
@@ -14937,17 +16107,17 @@ undocumented: gpu/vk/vk_draw.cpp:3539 (in `texture_view_of()`) reads it as an on
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7119`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7489`.
 
 #### `RX_VK_LOG_MADE` - diagnostic
 
-undocumented: gpu/vk/vk_texture.cpp:4982 (in `texture_get()`) reads it as a number: `static const int64_t log_from = getenv("RX_VK_LOG_MADE") ? atoll(getenv("RX_VK_LOG_MADE")) : -1;`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_texture.cpp:4985 (in `texture_get()`) reads it as a number: `static const int64_t log_from = getenv("RX_VK_LOG_MADE") ? atoll(getenv("RX_VK_LOG_MADE")) : -1;`. No comment in the source says what it changes.
 
 **Values:** a whole number. **Default:** -1.
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4982`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:4985`.
 
 #### `RX_VK_LOG_MESH_BINDS` - diagnostic
 
@@ -14967,7 +16137,7 @@ undocumented: gpu/vk/vk_texture.cpp:4982 (in `texture_get()`) reads it as a numb
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10350`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10409`.
 
 #### `RX_VK_LOG_MESH_INDIRECT` - diagnostic
 
@@ -14977,7 +16147,7 @@ undocumented: gpu/vk/vk_texture.cpp:4982 (in `texture_get()`) reads it as a numb
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10110` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10169` and 1 more place.
 
 #### `RX_VK_LOG_MESH_PERPROG` - diagnostic
 
@@ -14987,7 +16157,7 @@ undocumented: gpu/vk/vk_texture.cpp:4982 (in `texture_get()`) reads it as a numb
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10121`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10180`.
 
 #### `RX_VK_LOG_MESH_PROGS` - diagnostic
 
@@ -14997,7 +16167,7 @@ undocumented: gpu/vk/vk_texture.cpp:4982 (in `texture_get()`) reads it as a numb
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10329`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10388`.
 
 #### `RX_VK_LOG_METER` - diagnostic
 
@@ -15007,7 +16177,7 @@ undocumented: gpu/vk/vk_texture.cpp:4982 (in `texture_get()`) reads it as a numb
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4543`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4550`.
 
 #### `RX_VK_LOG_NOACCESS_IMPORT` - diagnostic
 
@@ -15017,17 +16187,17 @@ undocumented: gpu/vk/vk_texture.cpp:4982 (in `texture_get()`) reads it as a numb
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5528`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:5695`.
 
 #### `RX_VK_LOG_PARTIAL` - diagnostic
 
-undocumented: gpu/vk/vk_texture.cpp:5332 (in `texture_touch()`) reads it as a text value: `if (partial && getenv("RX_VK_LOG_PARTIAL")) {`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_texture.cpp:5335 (in `texture_touch()`) reads it as a text value: `if (partial && getenv("RX_VK_LOG_PARTIAL")) {`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5332`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5335`.
 
 #### `RX_VK_LOG_PUSH` - diagnostic
 
@@ -15037,7 +16207,7 @@ undocumented: gpu/vk/vk_texture.cpp:5332 (in `texture_touch()`) reads it as a te
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13174`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:13233`.
 
 #### `RX_VK_LOG_READBACK` - diagnostic
 
@@ -15127,7 +16297,7 @@ undocumented: gpu/vk/vk_replay.cpp:7227 (in `invalidate()`) reads it as an on/of
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10277`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10336`.
 
 #### `RX_VK_LOG_STAMP` - diagnostic
 
@@ -15137,7 +16307,7 @@ undocumented: gpu/vk/vk_replay.cpp:7227 (in `invalidate()`) reads it as an on/of
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1364`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:1383`.
 
 #### `RX_VK_LOG_SWIZZLE` - diagnostic
 
@@ -15147,7 +16317,7 @@ undocumented: gpu/vk/vk_replay.cpp:7227 (in `invalidate()`) reads it as an on/of
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5564`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5567`.
 
 #### `RX_VK_LOG_TABLE` - diagnostic
 
@@ -15157,7 +16327,7 @@ The table-entry flip log is diagnostic. It stops after 60 lines, and after this 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4566`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4573`.
 
 #### `RX_VK_LOG_TINY_FLUSH` - diagnostic
 
@@ -15167,7 +16337,7 @@ The table-entry flip log is diagnostic. It stops after 60 lines, and after this 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5924`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:5927`.
 
 #### `RX_VK_LOG_UPLOADS` - diagnostic
 
@@ -15197,7 +16367,7 @@ undocumented: gpu/vk/vk_replay.cpp:9720 (in `vmap_changing()`) reads it as an on
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4588` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4595` and 1 more place.
 
 #### `RX_VK_LOG_WRITTEN` - diagnostic
 
@@ -15207,7 +16377,7 @@ undocumented: gpu/vk/vk_replay.cpp:9720 (in `vmap_changing()`) reads it as an on
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4662`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4669`.
 
 #### `RX_VK_MISS_LOG` - diagnostic
 
@@ -15237,7 +16407,7 @@ undocumented: gpu/vk/vk_replay.cpp:9720 (in `vmap_changing()`) reads it as an on
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7953`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8009`.
 
 #### `RX_VK_OCC_LOG` - diagnostic
 
@@ -15247,7 +16417,7 @@ A count not there yet, a window of several draws, or a proxy in the segment itse
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7937`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7993`.
 
 #### `RX_VK_OCC_LOG_EVERY` - diagnostic
 
@@ -15257,7 +16427,7 @@ A count not there yet, a window of several draws, or a proxy in the segment itse
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8305`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8361`.
 
 #### `RX_VK_OCC_LOG_FRAMES` - diagnostic
 
@@ -15267,7 +16437,7 @@ A count not there yet, a window of several draws, or a proxy in the segment itse
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8306`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:8362`.
 
 #### `RX_VK_ORDER_LOG` - diagnostic
 
@@ -15297,7 +16467,7 @@ The passes of the last frames, logged at a flash or a dark frame (`RX_VK_PASS_TR
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6870`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6925`.
 
 #### `RX_VK_PASS_TRACE_AT` - diagnostic
 
@@ -15357,7 +16527,7 @@ The replay's times for each frame that took longer than this.
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_internal.h:831` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_internal.h:846` and 1 more place.
 
 #### `RX_VK_SMALL_LOG` - diagnostic
 
@@ -15427,7 +16597,7 @@ undocumented: gpu/vk/vk_framegen.cpp:697 (in `framegen_scale()`) reads it as an 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7389` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7445` and 1 more place.
 
 #### `RX_VK_WATCH_ARGS_OF` - diagnostic
 
@@ -15437,7 +16607,7 @@ undocumented: gpu/vk/vk_framegen.cpp:697 (in `framegen_scale()`) reads it as an 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7348` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7404` and 1 more place.
 
 #### `RX_VK_WATCH_CPU` - diagnostic
 
@@ -15447,7 +16617,7 @@ undocumented: gpu/vk/vk_framegen.cpp:697 (in `framegen_scale()`) reads it as an 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:590` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:609` and 1 more place.
 
 #### `RX_VK_WATCH_DIM` - diagnostic
 
@@ -15467,7 +16637,7 @@ undocumented: gpu/vk/vk_texture.cpp:2950 (in `watch_tex()`) reads it as a text v
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6500`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6503`.
 
 #### `RX_VK_WATCH_KICK` - diagnostic
 
@@ -15487,7 +16657,7 @@ RX_VK_WATCH_PROG: a program's bindings, the last 40 kept and logged when the dev
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4080` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4087` and 1 more place.
 
 #### `RX_VK_WATCH_RANGE` - diagnostic
 
@@ -15507,7 +16677,7 @@ undocumented: gpu/vk/vk_replay.cpp:3079 (in `replay()`) reads it as a text value
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7364` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7420` and 1 more place.
 
 #### `RX_VK_WATCH_TEX` - diagnostic
 
@@ -15989,7 +17159,7 @@ Every step of the frame after that present as PNGs, in `dump_<present>` under `R
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7172`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7228`.
 
 #### `RX_VK_DUMP_BLACK` - diagnostic
 
@@ -16029,7 +17199,7 @@ undocumented: gpu/vk/vk_dump.cpp:295 (in `dump_present()`) reads it as a path: `
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:9941`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10000`.
 
 #### `RX_VK_DUMP_FAILED` - diagnostic
 
@@ -16189,7 +17359,7 @@ undocumented: gpu/vk/vk_dump.cpp:389 (in `dump_image()`) reads it as an on/off s
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:3971`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:3978`.
 
 #### `RX_VK_DUMP_SPV` - diagnostic
 
@@ -16209,7 +17379,7 @@ undocumented: gpu/vk/vk_dump.cpp:389 (in `dump_image()`) reads it as an on/off s
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4110`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4117`.
 
 #### `RX_VK_DUMP_STAGES` - diagnostic
 
@@ -16269,7 +17439,7 @@ undocumented: gpu/vk/vk_replay.cpp:9276 (in `framelog_collect()`) reads it as an
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10297` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10356` and 1 more place.
 
 #### `RX_VK_HANG_DUMP` - diagnostic
 
@@ -16451,7 +17621,7 @@ HOS_PROFILE_GATE=<thread name part>:<lr hex> (diagnostic, with HOS_PROFILE): the
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:1044`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nn_os_sync.c:1069`.
 
 #### `HOS_SAMPLE` - diagnostic
 
@@ -16595,13 +17765,13 @@ Every 5 s with RX_STATS: where the renderer's time went, and why draws were skip
 
 #### `RX_VK_BIND_PROBE` - diagnostic
 
-undocumented: gpu/vk/vk_memory.cpp:7982 (in `probe_prefix()`) reads it as a text value: `static const char* v = getenv("RX_VK_BIND_PROBE");`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_memory.cpp:8353 (in `probe_prefix()`) reads it as a text value: `static const char* v = getenv("RX_VK_BIND_PROBE");`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7982`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:8353`.
 
 #### `RX_VK_BLOCK_PROBE` - diagnostic
 
@@ -16621,7 +17791,7 @@ undocumented: gpu/vk/vk_memory.cpp:7982 (in `probe_prefix()`) reads it as a text
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6342`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6696`.
 
 #### `RX_VK_DRAW_SAMPLE` - diagnostic
 
@@ -16641,7 +17811,7 @@ undocumented: gpu/vk/vk_memory.cpp:7982 (in `probe_prefix()`) reads it as a text
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4510` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:4517` and 1 more place.
 
 #### `RX_VK_DRAW_STATS_PROGS` - diagnostic
 
@@ -16671,7 +17841,7 @@ undocumented: gpu/vk/vk_memory.cpp:7982 (in `probe_prefix()`) reads it as a text
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In the process environment (or in a file named by `HOS_ENV_FILE`); `hookshot_env.txt` refuses this one. **Read at:** `gpu/vk/vk_draw.cpp:8810`.
+**Set it:** In the process environment (or in a file named by `HOS_ENV_FILE`); `hookshot_env.txt` refuses this one. **Read at:** `gpu/vk/vk_draw.cpp:8866`.
 
 #### `RX_VK_FRAME_LOG` - diagnostic
 
@@ -16711,7 +17881,7 @@ RX_VK_SLOW_LINK_GBPS=<GB/s> (default 9) is the line below which link_slow is set
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:858`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:877`.
 
 #### `RX_VK_MSYNC_STATS` - diagnostic
 
@@ -16721,7 +17891,7 @@ RX_VK_MSYNC_DIFF_GROUP=<chunks> (1, 2, 4, 8): copy granularity (default 1, 256 b
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6819`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7175`.
 
 #### `RX_VK_PARLOCK_STATS` - diagnostic
 
@@ -16741,7 +17911,7 @@ Each pass keeps a list of every texture its draws sampled and searches it per sa
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10179`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:10238`.
 
 #### `RX_VK_PASS_TIMING` - diagnostic
 
@@ -16781,7 +17951,7 @@ Seconds of play between two performance summaries (60 to 840, 300 by default).
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:6869`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:7225`.
 
 #### `RX_VK_PROBE` - diagnostic
 
@@ -16791,7 +17961,7 @@ The centre texel after every pass: `probe_<frame>.txt` at a flash (1), or `probe
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6903` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6958` and 1 more place.
 
 #### `RX_VK_PROBE_JOB` - diagnostic
 
@@ -16821,7 +17991,7 @@ The centre texel after every pass: `probe_<frame>.txt` at a flash (1), or `probe
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6919`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6974`.
 
 #### `RX_VK_PROBE_UBO` - diagnostic
 
@@ -16831,7 +18001,7 @@ The centre texel after every pass: `probe_<frame>.txt` at a flash (1), or `probe
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6949`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7004`.
 
 #### `RX_VK_PROBE_UBO_HEX` - diagnostic
 
@@ -16841,7 +18011,7 @@ The centre texel after every pass: `probe_<frame>.txt` at a flash (1), or `probe
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:6992`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:7047`.
 
 #### `RX_VK_TL_PROBE` - diagnostic
 
@@ -16863,17 +18033,17 @@ With HOS_NVN_CALL_REF=1 the caller's segment gets a NOP_CALL_REF record of 32 by
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2094`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:2233`.
 
 #### `HOS_NVN_HOLD_CHECK` - diagnostic
 
-undocumented: host/nvn_native.c:1220 (in `held_init()`) reads it as an on/off switch: `hold_check = getenv("HOS_NVN_HOLD_CHECK") && atoi(getenv("HOS_NVN_HOLD_CHECK")) != 0;`. No comment in the source says what it changes.
+undocumented: host/nvn_native.c:1228 (in `held_init()`) reads it as an on/off switch: `hold_check = getenv("HOS_NVN_HOLD_CHECK") && atoi(getenv("HOS_NVN_HOLD_CHECK")) != 0;`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off); the description names `0`. **Default:** off (unset).
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1220`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `host/nvn_native.c:1228`.
 
 #### `HOS_ROMFS_CHECK` - diagnostic
 
@@ -16933,7 +18103,7 @@ No NVIDIA checkpoints (on by default; after a lost device they name the draw it 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5089` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5096` and 1 more place.
 
 #### `RX_VK_CHECKPOINTS_STAGE` - diagnostic
 
@@ -16943,7 +18113,7 @@ No NVIDIA checkpoints (on by default; after a lost device they name the draw it 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5093` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5100` and 1 more place.
 
 #### `RX_VK_CHECKPOINTS_STALL_S` - diagnostic
 
@@ -16953,7 +18123,7 @@ No NVIDIA checkpoints (on by default; after a lost device they name the draw it 
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5675`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:5682`.
 
 #### `RX_VK_CHECK_BANKS` - diagnostic
 
@@ -16997,13 +18167,23 @@ RX_VK_DRAW_FRONT_UNLOCKED=1 (off by default; it turns the kept answers on) looks
 
 #### `RX_VK_LANES_CHECK` - diagnostic
 
-undocumented: gpu/vk/vk_memory.cpp:191 (in `rec_check_on()`) reads it as an on/off switch: `(getenv("RX_VK_LANES_CHECK") && atoi(getenv("RX_VK_LANES_CHECK")) != 0);`. No comment in the source says what it changes.
+undocumented: gpu/vk/vk_memory.cpp:198 (in `rec_check_on()`) reads it as an on/off switch: `(getenv("RX_VK_LANES_CHECK") && atoi(getenv("RX_VK_LANES_CHECK")) != 0);`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off); the description names `0`. **Default:** off (unset).
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:191` and 2 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:198` and 2 more places.
+
+#### `RX_VK_LFR_CHECK` - diagnostic
+
+A behaviour change when the table moves: the recorder scans its pointers L frames late. RX_VK_LFR_CHECK=1: the old path runs, the ring's candidate is compared with the value it read (L = 1 must give no difference).
+
+**Values:** on or off (0, false, off, no and empty are off); the description names `0`, `1`. **Default:** off (unset).
+
+**When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_rbring.cpp:104`.
 
 #### `RX_VK_MAP_CHECK` - diagnostic
 
@@ -17017,13 +18197,13 @@ A buffer made for a caller that asked for its mapping and given none is returned
 
 #### `RX_VK_POOL_MIRROR_CHECK` - diagnostic
 
-(RX_VK_POOL_MIRROR_CHECK=1) the never-imported mirrors compared with guest memory ---- Every 2 s a thread of its own takes the next never-imported pool with its mirror on, never written by the GPU, synced in a submission before the one being recorded, reads its mirror back (memory_mirror_read: after everything submitted) and compares it with guest memory page by page. A page the CPU wrote after the mirror's last sync (its generation newer than synced_gen, checked after the comparison) may differ and is not counted; any other difference is a mismatch: the mirror does not hold the pool's bytes. Counted, the first 20 logged with the pool, the page and its flags. Zero is the bar.
+Namespace ---- (RX_VK_POOL_MIRROR_CHECK=1) the never-imported mirrors compared with guest memory ---- Every 2 s a thread of its own takes the next never-imported pool with its mirror on, never written by the GPU, synced in a submission before the one being recorded, reads its mirror back (memory_mirror_read: after everything submitted) and compares it with guest memory page by page. A page the CPU wrote after the mirror's last sync (its generation newer than synced_gen, checked after the comparison) may differ and is not counted; any other difference is a mismatch: the mirror does not hold the pool's bytes. Counted, the first 20 logged with the pool, the page and its flags. Zero is the bar.
 
 **Values:** on or off (0, false, off, no and empty are off); the description names `1`. **Default:** on (unless set to 0, false, off or no).
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:11499`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:12235`.
 
 #### `RX_VK_REC_OVERLAP_CHECK` - diagnostic
 
@@ -17033,7 +18213,7 @@ A buffer made for a caller that asked for its mapping and given none is returned
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:190` and 1 more place.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_memory.cpp:197` and 1 more place.
 
 #### `RX_VK_SEED_CHECK` - diagnostic
 
@@ -17043,7 +18223,7 @@ A buffer made for a caller that asked for its mapping and given none is returned
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11869` and 2 more places.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_draw.cpp:11928` and 2 more places.
 
 #### `RX_VK_SUB_OVERLAP_CHECK` - diagnostic
 
@@ -17063,7 +18243,7 @@ Anything else: false, and the caller takes the lock. RX_VK_TOUCH_FAST_CHECK=1 (i
 
 **When a player would use it:** For a bug report or a measurement: set it only when a maintainer asks, and keep the log, dump or numbers it writes.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6394`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:6397`.
 
 #### `RX_VK_UNSWIZZLE_CHECK` - diagnostic
 
@@ -17087,7 +18267,7 @@ The Khronos validation layer.
 
 ## Build and lift time (`A64_*`, `RX_*` and `HOOKSHOT_*` the builder reads)
 
-117 switches read by the builder or the lifter, in their environment.
+123 switches read by the builder or the lifter, in their environment.
 
 ### Lift (A64_*)
 
@@ -17110,6 +18290,46 @@ undocumented: third_party/a64-kit/lift/a64_lift.py:1381 reads it as a path: `pat
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
 **Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `third_party/a64-kit/lift/a64_lift.py:1381`.
+
+#### `A64_DMB_TSO` - developer
+
+undocumented: nx2/insn.py:226 reads it as a number: `v = os.environ.get("A64_DMB_TSO", "1").strip().lower()`. No comment in the source says what it changes.
+
+**Values:** a whole number. **Default:** 1.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/insn.py:226` and 1 more place.
+
+#### `A64_FENCE_AFTER_LOCKED` - developer
+
+undocumented: nx2/fences.py:101 reads it as a number: `return _value("A64_FENCE_AFTER_LOCKED", os.environ.get("A64_FENCE_AFTER_LOCKED", "1"))`. No comment in the source says what it changes.
+
+**Values:** a whole number. **Default:** 1.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/fences.py:101`.
+
+#### `A64_FENCE_BEFORE_LOCKED` - developer
+
+undocumented: nx2/fences.py:106 reads it as a number: `return _value("A64_FENCE_BEFORE_LOCKED", os.environ.get("A64_FENCE_BEFORE_LOCKED", "1"))`. No comment in the source says what it changes.
+
+**Values:** a whole number. **Default:** 1.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/fences.py:106`.
+
+#### `A64_FENCE_IDLE` - developer
+
+undocumented: nx2/fences.py:96 reads it as a number: `return _value("A64_FENCE_IDLE", os.environ.get("A64_FENCE_IDLE", "1"))`. No comment in the source says what it changes.
+
+**Values:** a whole number. **Default:** 1.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/fences.py:96`.
 
 #### `A64_FPXKEEP` - developer
 
@@ -17353,13 +18573,13 @@ undocumented: nx2/markalias.py:219 reads it as an on/off switch: `if os.environ.
 
 #### `A64_MARK_FRAME` - developer
 
-undocumented: nx2/stackmarks.py:80 reads it as an on/off switch: `if _suspended[0] or os.environ.get("A64_MARK_FRAME"):`. No comment in the source says what it changes.
+undocumented: nx2/spalias.py:88 reads it as a text value: `return not (os.environ.get("A64_MARK_STACK") or os.environ.get("A64_MARK_FRAME"))`. No comment in the source says what it changes.
 
-**Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
+**Values:** text. **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/stackmarks.py:80` and 1 more place.
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/spalias.py:88` and 2 more places.
 
 #### `A64_MARK_STACK` - developer
 
@@ -17369,7 +18589,7 @@ undocumented: nx2/markalias.py:81 reads it as a text value: `keep_stack = bool(o
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/markalias.py:81` and 2 more places.
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/markalias.py:81` and 3 more places.
 
 #### `A64_MARK_STATS` - developer
 
@@ -17450,6 +18670,26 @@ undocumented: nx2/guest_locals.py:57 reads it as an on/off switch: `if os.enviro
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
 **Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `third_party/a64-kit/rt/a64_rt.c:148` and 1 more place.
+
+#### `A64_SP_ALIAS` - developer
+
+undocumented: nx2/spalias.py:86 reads it as a number: `v = os.environ.get("A64_SP_ALIAS", "1").strip().lower()`. No comment in the source says what it changes.
+
+**Values:** a whole number. **Default:** 1.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/spalias.py:86` and 1 more place.
+
+#### `A64_SP_ALIAS_JOINS` - developer
+
+undocumented: nx2/spalias.py:96 reads it as a number: `return max(2, int(os.environ.get("A64_SP_ALIAS_JOINS", "64")))`. No comment in the source says what it changes.
+
+**Values:** a whole number. **Default:** 64.
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/spalias.py:96`.
 
 #### `A64_SP_VSTORES` - developer
 
@@ -17635,13 +18875,13 @@ undocumented: builder/linux/linux_update.py:504 reads it as a text value: `overr
 
 #### `HOOKSHOT_MEM_GATE` - developer
 
-undocumented: nx2/build.py:1058 reads it as an on/off switch: `GATE = None if os.environ.get("HOOKSHOT_MEM_GATE") == "0" else MemoryGate()`. No comment in the source says what it changes.
+undocumented: nx2/build.py:1059 reads it as an on/off switch: `GATE = None if os.environ.get("HOOKSHOT_MEM_GATE") == "0" else MemoryGate()`. No comment in the source says what it changes.
 
 **Values:** on or off (0, false, off, no and empty are off). **Default:** off (unset).
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:1058`.
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:1059`.
 
 #### `HOOKSHOT_MEM_RESERVE_GB` - developer
 
@@ -17775,13 +19015,13 @@ undocumented: scripts/changelog.py:71 reads it as a text value: `value = value o
 
 #### `HOOKSHOT_SDL2` - developer
 
-undocumented: nx2/build.py:1137 reads it as a text value: `sdl = os.environ.get("HOOKSHOT_SDL2", "") # (libSDL2-2.0.so.0 beside it, when the AppImage brings one)`. No comment in the source says what it changes.
+undocumented: nx2/build.py:1138 reads it as a text value: `sdl = os.environ.get("HOOKSHOT_SDL2", "") # (libSDL2-2.0.so.0 beside it, when the AppImage brings one)`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** .
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:1137`.
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:1138`.
 
 #### `HOOKSHOT_SETUP_BASE` - developer
 
@@ -17835,13 +19075,13 @@ undocumented: builder/py/hookshot_builder/window.py:855 reads it as an on/off sw
 
 #### `HOOKSHOT_TIMES` - developer
 
-undocumented: nx2/build.py:1060 reads it as a text value: `counted, expected, pending = os.environ.get("HOOKSHOT_TIMES"), {}, []`. No comment in the source says what it changes.
+undocumented: nx2/build.py:1061 reads it as a text value: `counted, expected, pending = os.environ.get("HOOKSHOT_TIMES"), {}, []`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** unset.
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:1060` and 1 more place.
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:1061` and 1 more place.
 
 #### `HOOKSHOT_TOOLS` - developer
 
@@ -17875,13 +19115,13 @@ undocumented: nx2/test_version.py:35 reads it as a text value: `os.environ["HOOK
 
 #### `HOOKSHOT_VK_PREBUILT` - developer
 
-undocumented: nx2/build.py:929 reads it as a text value: `vk_prebuilt = os.environ.get("HOOKSHOT_VK_PREBUILT", "")`. No comment in the source says what it changes.
+undocumented: nx2/build.py:930 reads it as a text value: `vk_prebuilt = os.environ.get("HOOKSHOT_VK_PREBUILT", "")`. No comment in the source says what it changes.
 
 **Values:** text. **Default:** .
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:929` and 2 more places.
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:930` and 2 more places.
 
 ### Build behaviour and paths
 
@@ -18153,7 +19393,7 @@ A release build (`make_game.py` sets it): no console window, the shaders prepare
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:956` and 1 more place.
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:957` and 1 more place.
 
 #### `RX_SOFT_WRITE_WATCH` - developer
 
@@ -18173,7 +19413,7 @@ With it off the bitmap is not built either: no 16 MB table, and map_add sets no 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:558` and 1 more place.
+**Set it:** In the build's environment (the builder or the command line), before the build runs. **Read at:** `nx2/build.py:558` and 2 more places.
 
 #### `RX_TARGET` - developer
 

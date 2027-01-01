@@ -227,7 +227,8 @@ static int cmp_range(const void *a, const void *b) {
 }
 int hos_gpu_guest_ranges_exact(uint64_t (*out)[2], int max);
 /* (HeyListen, LIFTMARK1) HL_STACK_WATCH_CHECK=1: the guest stacks are never write-watched. The lifted code leaves out the page marks of
-   every store through SP or x29 (and, with A64_MARK_ALIAS, through a register that is SP plus a constant): that is right only while no
+   every store through SP or x29 (and, with A64_MARK_ALIAS, through a register that is SP plus a constant; with A64_SP_ALIAS, through a
+   register the lift's dataflow proves to hold an address inside the function's own frame): that is right only while no
    guest thread's or fiber's stack lies in a page the GPU can read (the renderer reads the marks of those pages only: this file's
    hos_gpu_guest_ranges_exact, the GPU mappings and the native pools). This checks it, in both directions: whenever the mappings change
    (the renderer's next collection) and whenever a thread is created or a fiber initialised (hos_thread.c). A hit is logged

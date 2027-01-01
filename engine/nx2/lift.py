@@ -254,6 +254,12 @@ def main():
         if "marks_new_own" in L.stats:   # (LIFTMARK1, A64_MARK_STATS=1) the page marks the lifted C pays: stores that mark themselves + group marks
             print("page marks: kit %d + %d groups, now %d + %d groups (%d stores written through an alias root)" % (
                 L.stats["marks_kit_own"], L.stats["marks_kit_group"], L.stats["marks_new_own"], L.stats["marks_new_group"], L.stats.get("rewritten", 0)))
+        if L.stats.get("stores_dropped") or L.stats.get("marks_dropped"):   # (SPALIAS1, nx2/spalias.py)
+            print("frame stores: %d stores and %d group marks of registers that provably address the function's own frame left unmarked "
+                  "(%d functions held back)" % (L.stats.get("stores_dropped", 0), L.stats.get("marks_dropped", 0), L.stats.get("sp_held", 0)))
+        import fences
+        if fences.report(L.stats):   # (FENCE1, nx2/fences.py)
+            print(fences.report(L.stats))
         print("interrupt polls: %d loop headers in %d functions" % (poll.stats["polls"], poll.stats["functions"]))
         print("wrote %d code files to %s (%.0fs)" % (len(files), gen, time.time() - t0))
     print("done (%.0fs)" % (time.time() - t0))

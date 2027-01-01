@@ -55,6 +55,11 @@ def main():
             subprocess.run([args.cxx, "-std=c++20", "-O1", *GAME_FLAGS, "-Wall", "-Wextra", "-Werror", "-pthread",
                             "-I", str(NATIVE / "include"), "-c", src, "-o", str(obj)], check=True)
             objects.append(str(obj))
+        # (ContactJac.cpp without its generated body, as on a machine that has none: the unit must still compile, declining every call)
+        if not args.only:
+            subprocess.run([args.cxx, "-std=c++20", "-O1", *GAME_FLAGS, "-Wall", "-Wextra", "-Werror", "-pthread", "-DHL_JAC_NO_BODY",
+                            "-I", str(NATIVE / "include"), "-c", str(NATIVE / "src" / "bridge" / "ContactJac.cpp"),
+                            "-o", str(Path(tmp) / "ContactJac_stub.o")], check=True)
         for test in tests:
             exe = Path(tmp) / (test.stem + ".exe")
             subprocess.run([args.cxx, "-std=c++20", "-O1", *GAME_FLAGS, "-Wall", "-Wextra", "-Werror", "-pthread",

@@ -13,6 +13,7 @@
 
 #include "vk_internal.h"
 #include "rb_early.h"
+#include "vk_hostread.h"
 
 namespace mkwvk {
 namespace {
@@ -50,13 +51,7 @@ bool ring_init() {   // (mu held)
     if (vkCreateBuffer(dev.device, &bi, nullptr, &buffer) != VK_SUCCESS) return false;
     VkMemoryRequirements req;
     vkGetBufferMemoryRequirements(dev.device, buffer, &req);
-    const VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    uint32_t type = UINT32_MAX;
-    for (int pass = 0; pass < 2 && type == UINT32_MAX; pass++)   // (system memory first: the host reads it every frame)
-        for (uint32_t i = 0; i < dev.memory.memoryTypeCount && type == UINT32_MAX; i++) {
-            const VkMemoryPropertyFlags f = dev.memory.memoryTypes[i].propertyFlags;
-            if ((req.memoryTypeBits >> i & 1) && (f & want) == want && (pass || !(f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))) type = i;
-        }
+    const uint32_t type = host_read_memory_type(req.memoryTypeBits, "RX_VK_RB_EARLY");   // (vk_hostread.h: host cached first)
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
     ai.memoryTypeIndex = type;
@@ -301,8 +296,9 @@ bool rbearly_answer(uint64_t gpu, uint64_t size) {
     // order thread and the GPU; then guest memory as it is, counted as STALE)
     uint8_t buf[rb_early::kMaxBytes];
     uint32_t seq = 0;
-    // (ORDER2) RX_VK_RB_EARLY_STALL_MS=<ms> (0 off): a read whose own copy is not there within that time (the replay stalled behind uploads or a long job, a zone's load) takes the range's previous copy at once instead of waiting: one frame of last frame's culling results against a hitch of tens of ms
-    static const double stall_ms = getenv("RX_VK_RB_EARLY_STALL_MS") ? atof(getenv("RX_VK_RB_EARLY_STALL_MS")) : 0.0;
+    // (ORDER2) RX_VK_RB_EARLY_STALL_MS=<ms> (default 8 since GATE3, owner's OK on 9 Dec: 3 to 7 times fewer read-back hitches over 50 ms on the warp tour, at the price of about 3 one-frame lighting steps per tour at zone arrivals; 0 off): a read whose own copy is not there within that time (the replay stalled behind uploads or a long job, a zone's load) takes the range's previous copy at once instead of waiting: one frame of last frame's culling results against a hitch of tens of ms
+    static const double stall_ms = getenv("RX_VK_RB_EARLY_STALL_MS") ? atof(getenv("RX_VK_RB_EARLY_STALL_MS"))
+                                   : dev.props.vendorID == 0x8086 ? 0.0 : 8.0;   // (arc: off on Intel, no one-frame lighting steps for speed)
     const double first_ms = stall_ms > 0 ? std::min(stall_ms, config().wait_ms) : config().wait_ms;
     bool ok = fetch((unsigned)ri, size, buf, true, &seq, first_ms, prev_on());
     if (!ok && stall_ms > 0 && fetch((unsigned)ri, size, buf, false, &seq, 0.0, true)) ok = true, st.stall_prev++;

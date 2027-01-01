@@ -180,6 +180,10 @@ uint64_t hos_thread_mask(HosThread *t);
 int hos_thread_priority(HosThread *t, int set, int value);
 int hos_thread_core(HosThread *t);
 int hos_cores(void);
+/* a guest nn::os mutex (its guest address) locked and unlocked by host code as the game's LockMutex and UnlockMutex do
+   (nn_os_sync.c; recursive for the calling guest thread): the lock answers 1 when another thread held it */
+int hos_guest_mutex_lock(uint64_t guest, Ctx *c);
+void hos_guest_mutex_unlock(uint64_t guest);
 /* (ProjectReLink, pixl27) MXCSR's FTZ and DAZ follow the guest's FPCR.FZ once a lift with A64_NATIVE_FP asked
    (hos_fpcr_follow, from its constructor): after its MSR FPCR (hos_fpcr_sync) and at a thread's and a fiber's start */
 void hos_fpcr_follow(void);
@@ -193,6 +197,7 @@ int hos_vcore_away(void);
 void hos_vcore_back(void);
 void hos_vcore_checkpoint(void);
 void hos_vcore_yield(void);
+int hos_vcore_yield_keep(void);   /* (CRIT3) a yield that keeps the core from worse waiters; 0: holds none, nothing done */
 int hos_cv_sleep(void *cv, void *srw_lock, unsigned ms);   /* SleepConditionVariableSRW (exclusive) for guest threads */
 void hos_thread_boost(int level);
 void hos_thread_stack(HosThread *t, uint64_t *addr, uint64_t *size);

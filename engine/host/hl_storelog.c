@@ -21,11 +21,26 @@
 #if defined(A64_STORE_LOG)
 #include <windows.h>
 
-#define SL_CAP 16384
+#define SL_CAP_OLD 16384
+#define SL_CAP (1u << 20)   /* (16,384 for JOBS13's driver update; SUBSYS2's cloth world step writes more: host/hl_cloth.c) */
 typedef struct { uint64_t a, old, nw; uint32_t n; } sl_ent;
 _Thread_local uint32_t a64_slog_on;
 static _Thread_local sl_ent *sl_buf;
 static _Thread_local uint32_t sl_n, sl_over;
+
+/* (SUBSYS2: the call-out recorder: nx2/rtgen.py makes the lifted BLR and indirect BR call this with their target while a64_slog_on) */
+#define SL_CALLS (1u << 16)
+static _Thread_local uint64_t *sl_calls;
+static _Thread_local uint32_t sl_ncalls, sl_calls_over;
+void a64_slog_call(uint64_t t) {
+    if (!sl_calls) sl_calls = (uint64_t *)malloc(sizeof(uint64_t) * SL_CALLS);
+    if (!sl_calls || sl_ncalls >= SL_CALLS) { sl_calls_over++; return; }
+    sl_calls[sl_ncalls++] = t;
+}
+/* (host/hl_cloth.c: the log of this thread's last logged span; hl_slog_reset starts a new one) */
+void hl_slog_reset(void) { sl_n = sl_over = sl_ncalls = sl_calls_over = 0; }
+const void *hl_slog_stores(uint32_t *n, uint32_t *over) { *n = sl_n; *over = sl_over; return sl_buf; }
+const uint64_t *hl_slog_calls(uint32_t *n, uint32_t *over) { *n = sl_ncalls; *over = sl_calls_over; return sl_calls; }
 
 void a64_slog_rec(uint64_t a, uint32_t n, uint64_t v) {
     if (!sl_buf) sl_buf = (sl_ent *)malloc(sizeof(sl_ent) * SL_CAP);
@@ -33,6 +48,14 @@ void a64_slog_rec(uint64_t a, uint32_t n, uint64_t v) {
     sl_ent *e = &sl_buf[sl_n++];
     e->a = a; e->n = n; e->old = 0; e->nw = n == 8 ? v : v & ((1ull << (8 * n)) - 1);
     memcpy(&e->old, GP(a), n);
+}
+
+/* (the write-log replay's atomics: a store-exclusive that succeeded is a store whose old value is the load-exclusive's, not what memory holds after) */
+void a64_slog_rec2(uint64_t a, uint32_t n, uint64_t old, uint64_t nw) {
+    if (!sl_buf) sl_buf = (sl_ent *)malloc(sizeof(sl_ent) * SL_CAP);
+    if (!sl_buf || sl_n >= SL_CAP) { sl_over++; return; }
+    sl_ent *e = &sl_buf[sl_n++];
+    e->a = a; e->n = n; e->old = n == 8 ? old : old & ((1ull << (8 * n)) - 1); e->nw = n == 8 ? nw : nw & ((1ull << (8 * n)) - 1);
 }
 
 /* ---- statistics (one process-wide table; the gate runs on the driver job's thread, twice a frame) ---- */
@@ -148,7 +171,7 @@ static void report(void) {
 typedef struct { uint64_t a; uint8_t first, last, used; } sl_byte;
 #define BYTES (1u << 18)
 static _Thread_local sl_byte *btab;
-static _Thread_local uint32_t bused[SL_CAP * 8];
+static _Thread_local uint32_t bused[SL_CAP_OLD * 8];
 
 HL_CHECK_GATE(804f5030, "c502d681942b9169") {
     if (!check_on || bypass) return 0;
@@ -181,6 +204,7 @@ HL_CHECK_GATE(804f5030, "c502d681942b9169") {
     translated(c);
     a64_slog_on = 0;
     bypass = 0;
+    if (sl_n > SL_CAP_OLD) { sl_over++; sl_n = SL_CAP_OLD; }   /* (this check keeps its old limit: 16,384 stores a call) */
     /* net change per byte: the first old value against the last new one */
     uint32_t nused = 0;
     for (uint32_t i = 0; i < sl_n; i++)

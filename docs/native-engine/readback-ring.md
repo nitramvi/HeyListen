@@ -166,3 +166,57 @@ bytes is for the 3050 (variants in `C:\OOTuilds\step1`, ready; the 3050's own s
   `HL_RB_LAG=1 HL_RB_LAG_CHECK=1` (0 differences expected, lines `rbring check ...` in the log); `RX_VK_RB_PROF=1` for the waits by range.
 - Scripts and logs: `E:\OOT\scratch-step1` (run1.sh, det*.sh, pics2.sh, speed.sh, cmp.py, rbp.py, aggr.py); runs `build/s5/step1-*` in the main checkout.
 - Next: zone changes by hand; R4/R5 into the same ring; then `HL_RB_LAG=2` on by default if the 3050's numbers and the owner's play agree.
+
+
+## 7. RECRUN9: `RX_VK_LFR_LAG=<L>`, the replay's own read of a late page served from the ring (ON by default since 6 Dec 2026 at L = 3, the owner's call; `RX_VK_LFR_LAG=0` turns it off)
+
+**What the two blocks are.** The late-fix wait of `memory_read_as_submitted` (RECRUN7/8: one a frame, ~0.8 ms, a third of piece 1's first
+segment) is always on the page `0x108c6d6000`, for two 64-byte reads, `+0x540` and `+0x580`. RECRUN8 called them "the exposure meter"; they are
+not. The dump of `RX_VK_LFR_CHECK` shows tables of 64-bit GPU addresses (`0x108c6f5000`, `0x108c6f5040`, ... : words `8c6f5000 00000010`), and
+the reader is the small-SSBO pointer scan of the banks (`vk_bank.cpp`, a bound SSBO of at most 0x100 bytes is read as submitted and every word
+that looks like a guest address names a region to bind). One program writes both blocks in a single 0x80 binding, each frame, and writes the same
+addresses frame after frame: in Field, Market, Kokiri and Kakariko (100 s each, 67,000 to 575,000 reads) the waited value changed 0 times.
+
+**How it relates to `HL_RB_LAG`.** The CPU never reads these ranges (no `invalidate` of them: `rbring_describe` says "not learned"), so the
+ring has no entry for them, and the 0x80 binding is not exactly a 0x40 range anyway. The CPU ring's lag 3 and this read therefore do not see
+"the same values": there is nothing on the CPU side to agree with. The read is served by the same ring (same arena, entries, `rb_ring::pick`,
+`rbring_flush`), through a second small table of learned ranges (`lfr_table`) that a read which would wait fills.
+
+**The switch.** `RX_VK_LFR_LAG=<L>` (1..6; unset: 3; 0: off). A replay read of exactly 64 bytes that is about to wait for a late page learns its
+range; a written binding in a mirror that holds a learned range whole stages it into the ring as well (its write-back stays: every other
+reader of the page sees what it saw); the next reads of the range are answered from the newest entry the frame count says is `L` frames old, when
+the GPU has finished it, with no wait. Everything else waits as before. A range is served only while: no written binding overlaps it in part,
+every written binding that holds it was staged, the entry was staged under the current pool-table generation (`memory_pools_gen`), and the entry
+is at most `L + 2` frames old. `RX_VK_LFR_CHECK=1`: the old path runs and the ring's candidate is compared with what it read (lines
+`lfr-lag check`, `lfr-lag check differs`, and the first values seen). `RX_VK_LFR_DIAG=1` also prints what the ring knows of each waited range.
+
+**What the frame count gives.** With the order thread the recorders read before the previous frame's submission is staged: at `L = 1` the
+newest entry that qualified was 2 to 3 frames old (the check at `L = 1`, 100 s each: Field ages 2, Market and Kokiri mostly 3), not 1. So the
+old path's value is not "the entry 1 frame old" in this clock, and `L = 3` hands out entries of 3 frames (a few of 4 and 5).
+
+### Results (main PC, build rr9i = this commit's source, 5 Dec 2026)
+
+- **Check, `L = 3`, 4 scenes, 100 s each** (Field, Market, Kokiri village, Kakariko): 575,000 / 67,000 / 324,000 / 66,000 reads, 0 differing, the
+  waited value changed 0 times (the table does not move in a standing scene: the check proves nothing there beyond "it did not move").
+- **Check on a zone-load tour** (10 warps by `HOS_INPUT_LIVE` cheats, Market / Goron City / Death Mountain / Dodongo, 320 s): the table changed 18
+  times. The first version (no generation or age guard) had 188 differing reads, after each load: the ring held only entries 669 frames old.
+  With the guards (entry staged under the current `pools_gen`, at most `L + 2` frames old): 1,876,000 reads, **0 differing**, the waited
+  value changed 18 times, and 11,012 reads (0.6 %) had no entry to hand out and waited as before. Serving (no check) the same tour: no crash,
+  10 maps, 3,098,000 reads served (ages 3 and 4+), 17,544 + 1,292 + 1,050 reads fell back to the wait.
+- **Pictures**: the same tour with the switch on and off (every 240th frame, 205 and 203 shots): the same scenes, no object missing or wrong that
+  I could see; Kokiri forest exit (dark tunnel to bright), on and off: the same adaptation (it is the game's own, the table is not involved).
+  `RX_VK_DRAW_CHECK=1` with the switch on (Market, Kokiri, Kakariko; the Field run did not start): 0 differing everywhere; it compares the
+  program lookups, not the bytes of a table, so it says nothing about the lag.
+- **A/B** (same binary, interleaved A B, 3 pairs each, uncapped, last 50 s, one speed lease; A off, B `RX_VK_LFR_LAG=3`): Market fps50 125.6 /
+  125.2 / 126.6 against 129.6 / 129.9 / 130.2 (+3.3 %), 1 % low 94.7 / 94.2 / 95.2 against 94.4 / 96.2 / 94.9 (equal), replay `draw` 10.47 -> 9.43
+  ms a frame, `submit` 5.73 -> 5.44; Field fps50 137.5 / 134.2 / 135.8 against 136.1 / 139.2 / 142.0 (+2.4 %, noisy), 1 % low 85.2 / 80.6 / 83.3
+  against 81.3 / 79.8 / 88.1 (equal), `draw` 5.97 -> 5.56. Replay reads of a late slot that waited (the log's counter): 77 and 99 -> 9 and 11.
+  Segment 0 itself was not sampled again (the `RX_VK_TL` sampler of RECRUN7 was not run).
+
+### Reading
+
+The wait costs about 4 % of the frame (Market) and the lag removes it. It is **not** the exposure meter, so no picture adapts later; the risk
+is the other one: a table that moves is scanned L frames late. The guards above turned the 188 stale reads of a zone load into waits; they
+rest on `pools_gen` bumping whenever the table moves, which the tour showed for zone loads (18 changes, 0 differing) and nothing else. Not proven:
+a change of the table with no pool change, the first frames after a mirror change, an in-game zone change by the game's own door (only the
+cheat warps), and runs longer than 320 s. Off by default; the owner's call after this.

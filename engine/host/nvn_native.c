@@ -1128,13 +1128,20 @@ NV(nvnSyncSetDebugLabel) {}
 /* HOS_NVN_SYNC_LOG=1 or the live "!synclog" (debugging): fences, sync waits and event reads, with the caller */
 volatile int hos_nvn_sync_log_on;   /* (also the live input file's "!synclog": nn_hid.c) */
 static int sync_log(void) {   /* (the first 30000 calls; HOS_NVN_SYNC_LOG=<n>: from the n-th present on, 400 calls) */
-    static int v = -1;
-    static long long from;
+    /* (the setting in one word: -1 not read yet, 0 unset, else set, from the present it names when over 1. Two words, a
+       second first caller could see it set before its present and log from the start) */
+    static volatile LONG64 setting = -1;
     static volatile LONG n;
     extern volatile LONG64 hos_present_count;   /* display.c */
-    if (v < 0) v = getenv("HOS_NVN_SYNC_LOG") != NULL, from = v ? atoll(getenv("HOS_NVN_SYNC_LOG")) : 0;
-    if (v && from > 1) return hos_present_count >= from && InterlockedIncrement(&n) <= 400;
-    return (v || hos_nvn_sync_log_on) && InterlockedIncrement(&n) <= 30000;
+    LONG64 from = __atomic_load_n(&setting, __ATOMIC_RELAXED);
+    if (from < 0) {
+        const char *e = getenv("HOS_NVN_SYNC_LOG");
+        const long long at = e ? atoll(e) : 0;
+        from = e ? (at > 1 ? at : 1) : 0;
+        __atomic_store_n(&setting, from, __ATOMIC_RELAXED);
+    }
+    if (from > 1) return hos_present_count >= from && InterlockedIncrement(&n) <= 400;
+    return (from || hos_nvn_sync_log_on) && InterlockedIncrement(&n) <= 30000;
 }
 /* Submitted command buffers are held until the queue is flushed (nvnQueueFlush, a present, a finish or a wait on a
    fence): NVN starts a submission's work only then, and the game writes what it reads in between. Handed to the replay
@@ -1180,6 +1187,7 @@ int64_t hos_hold_snapshot(uint32_t **pages, uint8_t **copy);   /* (rx_backend.c,
 void hos_hold_check(uint32_t *pages, int64_t n, uint8_t *copy, int64_t *again, int64_t *differ);
 enum { HF_FLUSH, HF_FINISH, HF_PRESENT, HF_SYNC, HF_EVENT, HF_SUBMIT, HF_THREAD, HF_OTHER, HF_N };
 static void held_flush_why(int why);
+static void copies_submitted(const uint64_t *h, int n);
 /* (HeyListen, sprint 5) HOS_NVN_HOLD_LINGER_US=<us> (mode 2; an experiment, off: 0): the held submits' thread starts its flush that
    long after the last hold, and the Presentation Thread's event poll does not flush meanwhile. OoT's main thread holds its two
    submits, polls two older fences and reads the light meter back ~0.15 ms later; with the flush begun ~4 us after the hold that
@@ -1261,6 +1269,7 @@ static void held_flush_why(int why) {
             lag_t_sub = lag_local_ts[i], lag_f_sub = lag_local_f[i];
             if (hold_on == 2) rx_nvn_submit_q(local[i].h, local[i].n, local[i].queue);
             else rx_nvn_submit(local[i].h, local[i].n);
+            copies_submitted(local[i].h, local[i].n);
             HOS_JT(JT_MARK, 2, (uint64_t)i);
             st_hold_wait_ns += t0 - local[i].t;
         }
@@ -1550,6 +1559,34 @@ static cmd_rec *cmd_host(nvn_cmd *o) {
 }
 static volatile LONG64 seg_bytes, seg_count;   /* (the command buffers' segments, for the recordings' log line) */
 static void refs_abandon(const uint64_t *refs, uint32_t n);   /* (HOS_NVN_CALL_REF: below) */
+/* (b2-host, HL_REC_SPARE_SEG, on by default; 0: off) The segment of a command buffer let go stays with the thread for the next one it
+   gets: a command buffer starts at 64 KiB and regrows by doubling with a copy of what it holds (cmd_reserve_rec), and 37 % of the
+   samples of the guest function that calls CallCommands (rank 35, 0x806688c0) were that copy, under inline_recording: the buffers a job
+   initializes each frame grow to the size the last ones had, again. A segment's capacity is nowhere in what the game or the replay sees (the
+   records and the accounting are the same bytes); the thread holds one at most (the larger of those let go), and a buffer takes it only when
+   the first records fit and it is at most SPARE_MAX, so no more memory is held than the pool kept for it before. */
+#define SPARE_MAX ((size_t)4 << 20)
+static _Thread_local struct { uint8_t *seg; size_t cap; } t_spare;
+static int spare_on(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *e = getenv("HL_REC_SPARE_SEG");
+        v = !(e && e[0] == '0' && !e[1]);
+    }
+    return v;
+}
+static void seg_let_go(uint8_t *seg, size_t cap) {   /* (a segment no buffer holds: to the thread's spare, or the pool) */
+    if (spare_on() && cap <= SPARE_MAX) {
+        if (!t_spare.seg || t_spare.cap < cap) {
+            uint8_t *old = t_spare.seg;
+            const size_t oldcap = t_spare.cap;
+            t_spare.seg = seg, t_spare.cap = cap;
+            seg = old, cap = oldcap;
+        }
+        if (!seg) return;
+    }
+    pool_put(seg, pool_off() ? POOL_MAX + 1 : pool_class(cap));
+}
 static void cmd_release(nvn_cmd *o) {   /* the object's slot and recording buffer back */
     cmd_rec *r = cmd_slot(o->slot);
     if (!r || r->owner != h2g(o)) {
@@ -1562,7 +1599,7 @@ static void cmd_release(nvn_cmd *o) {   /* the object's slot and recording buffe
     if (r->seg) {
         InterlockedAdd64(&seg_bytes, -(LONG64)(r->end - r->seg));
         InterlockedDecrement64(&seg_count);
-        pool_put(r->seg, pool_off() ? POOL_MAX + 1 : pool_class((size_t)(r->end - r->seg)));
+        seg_let_go(r->seg, (size_t)(r->end - r->seg));
     }
     AcquireSRWLockExclusive(&cmd_lock);
     memset(r, 0, sizeof *r);
@@ -1600,6 +1637,13 @@ NV(nvnCommandBufferSetDebugLabel) {}
 static void put_hdr(uint8_t *p, uint32_t op, uint32_t size) { nvn_op_hdr h = {op, size}; memcpy(p, &h, sizeof h); }
 static void cmd_reserve_rec(cmd_rec *o, size_t need) {
     if (o->seg && need + OP_RESERVE <= (size_t)(o->end - o->cur)) return;
+    if (!o->seg && t_spare.seg && need + OP_RESERVE <= t_spare.cap) {   /* (the segment this thread let go last: HL_REC_SPARE_SEG) */
+        o->seg = o->cur = t_spare.seg, o->end = t_spare.seg + t_spare.cap;
+        InterlockedIncrement64(&seg_count);
+        InterlockedAdd64(&seg_bytes, (LONG64)t_spare.cap);
+        t_spare.seg = NULL, t_spare.cap = 0;
+        return;
+    }
     const size_t used = o->seg ? (size_t)(o->cur - o->seg) : 0;
     size_t cap = o->seg ? (size_t)(o->end - o->seg) : 0;
     if (!cap) cap = 64 << 10;
@@ -1674,8 +1718,9 @@ static volatile LONG64 copy_bytes;
 /* (cls: its pool class; extra: cmd_rec's. HOS_NVN_CALL_REF: inl: what a recording that calls this one counts of it (its counted bytes, the
    recordings it called by reference included); xlen: its stream's length with its references expanded; hbody: the check's hash of the
    expanded stream between BEGIN and END; refs: the callers' references on it; nrefs: the references it holds, a table of their handles
-   at offset `bytes` of the copy) */
-typedef struct { uint64_t magic, bytes, cls, extra, inl, xlen, hbody; uint32_t refs, nrefs; } copy_prefix;
+   at offset `bytes` of the copy). refs also counts the submissions of it on their way to the replay, and last is the
+   replay's position after the latest of them (submit_handle, copies_submitted) */
+typedef struct { uint64_t magic, bytes, cls, extra, inl, xlen, hbody; uint32_t refs, nrefs; uint64_t last; } copy_prefix;
 /* released copies wait until the replay passed every submit made before their release (the replay runs behind) */
 typedef struct { copy_prefix *p; uint64_t after; } dead_copy;
 static dead_copy *dead;
@@ -1834,6 +1879,98 @@ static dead_copy dheap_pop(void) {
     if (ndheap) dheap[i] = last;
     return top;
 }
+/* (longshot 2616ba9f3, #4051: "corrupt recording at submit") A copy a thread is reading, named in that thread's slot from
+   before check_handle until it is done with it: a call's copy of it into the caller (inline_recording), a submission until it
+   holds the copy (submit_handle). free_dead_copies keeps a copy a slot names. A release and its free fit between a reader's
+   check and its read (a replay that has caught up lets a copy go at the next walk) and the pool hands the block out again at
+   once: the submission walked another recording's bytes, the call copied them. One slot a thread, each on its own cache line:
+   a reader writes its own line alone, the free reads them. A thread that finds every slot taken counts itself in
+   copy_readers_over instead, and no copy is let go while it reads. A thread's slot is given back as the thread ends, however
+   it ends (ExitThread too): Windows, the image's TLS callback, which the loader runs on the ending thread; elsewhere a
+   pthread key's destructor (the POSIX layer's ExitThread is pthread_exit) */
+#define COPY_READERS 512
+static struct copy_reader { _Alignas(64) volatile uint64_t h; volatile int32_t used; } copy_readers[COPY_READERS];
+static volatile int32_t copy_readers_top;   /* (the slots below it were taken once: the free reads those) */
+static volatile int32_t copy_readers_over;
+static _Thread_local int copy_reader_slot = -1;   /* (-2: every slot was taken at its first read: the counter) */
+static void copy_reader_gone(int i) {   /* (the ending thread's slot i) */
+    if (i < 0 || i >= COPY_READERS) return;
+    __atomic_store_n(&copy_readers[i].h, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&copy_readers[i].used, 0, __ATOMIC_RELEASE);
+}
+#ifdef _WIN32
+static void NTAPI copy_reader_thread_end(void *image, DWORD why, void *unused) {
+    (void)image, (void)unused;
+    if (why == DLL_THREAD_DETACH) copy_reader_gone(copy_reader_slot), copy_reader_slot = -2;
+}
+/* (the C runtime's TLS directory runs the callbacks from .CRT$XLA to .CRT$XLZ; used: the linker keeps it) */
+__attribute__((section(".CRT$XLF"), used)) static PIMAGE_TLS_CALLBACK copy_reader_tls_end = copy_reader_thread_end;
+static int copy_reader_own(int i) { (void)i; return 1; }   /* 1: slot i is given back as this thread ends */
+#else
+static pthread_key_t copy_reader_key;
+static int copy_reader_key_made;
+static pthread_once_t copy_reader_once = PTHREAD_ONCE_INIT;
+static void copy_reader_key_end(void *v) {   /* (on the ending thread: a later read there counts itself, the slot is another's) */
+    copy_reader_gone((int)(intptr_t)v - 1);
+    copy_reader_slot = -2;
+}
+static void copy_reader_key_make(void) { copy_reader_key_made = !pthread_key_create(&copy_reader_key, copy_reader_key_end); }
+static int copy_reader_own(int i) {
+    return !pthread_once(&copy_reader_once, copy_reader_key_make) && copy_reader_key_made &&
+           !pthread_setspecific(copy_reader_key, (void *)(intptr_t)(i + 1));
+}
+#endif
+/* One read in flight a thread: a slot names one handle, so a read begun inside another's begin/end would take the outer one's
+   protection away. Before check_handle: the magic it reads, read after the slot is written */
+static void copy_read_begin(uint64_t h) {
+    int i = copy_reader_slot;
+    if (i == -1) {
+        i = -2;
+        for (int k = 0; k < COPY_READERS && i < 0; k++) {
+            int32_t free_ = 0;
+            if (!__atomic_load_n(&copy_readers[k].used, __ATOMIC_RELAXED) &&
+                __atomic_compare_exchange_n(&copy_readers[k].used, &free_, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
+                i = k;
+        }
+        if (i >= 0 && !copy_reader_own(i)) copy_reader_gone(i), i = -2;   /* (not given back at its end: not taken) */
+        if (i >= 0) {
+            /* (sequentially consistent both ways: a bound read here as another thread's, already past i, is before this
+               thread's slot is written, for every walk) */
+            int32_t top = __atomic_load_n(&copy_readers_top, __ATOMIC_SEQ_CST);
+            while (top < i + 1 &&
+                   !__atomic_compare_exchange_n(&copy_readers_top, &top, i + 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {}
+        }
+        copy_reader_slot = i;
+    }
+    if (i >= 0) __atomic_exchange_n(&copy_readers[i].h, h, __ATOMIC_SEQ_CST);
+    else __atomic_add_fetch(&copy_readers_over, 1, __ATOMIC_SEQ_CST);
+}
+static void copy_read_end(void) {   /* (after the reader's last read of the copy) */
+    const int i = copy_reader_slot;
+    if (i >= 0) __atomic_store_n(&copy_readers[i].h, 0, __ATOMIC_RELEASE);
+    else __atomic_sub_fetch(&copy_readers_over, 1, __ATOMIC_RELEASE);
+}
+static uint64_t copy_reading[COPY_READERS];   /* (copy_lock held: the walk's copy of the slots, read once a walk) */
+static int copy_nreading;                     /* (-1: not read yet in this walk) */
+static void copy_readers_now(void) {   /* (the copies being read now; ~0 alone: any copy) */
+    const int32_t top = __atomic_load_n(&copy_readers_top, __ATOMIC_SEQ_CST);
+    copy_nreading = 0;
+    for (int32_t k = 0; k < top; k++) {
+        const uint64_t v = __atomic_load_n(&copy_readers[k].h, __ATOMIC_SEQ_CST);
+        if (v) copy_reading[copy_nreading++] = v;
+    }
+    if (__atomic_load_n(&copy_readers_over, __ATOMIC_SEQ_CST)) copy_reading[0] = ~0ull, copy_nreading = 1;
+}
+/* Whether a dead copy must wait though the replay passed its release (copy_lock held): a slot names it, a caller or a submission
+   on its way holds it, or the replay has not passed its last submission, pushed after the release read how far the pushes were.
+   In this order: a submission holds the copy before it leaves its slot, and writes `last` before it lets go */
+static int copy_in_use(const copy_prefix *p, uint64_t done) {
+    if (copy_nreading < 0) copy_readers_now();
+    const uint64_t me = (uint64_t)(uintptr_t)(p + 1);
+    for (int k = 0; k < copy_nreading; k++)
+        if (copy_reading[k] == me || copy_reading[k] == ~0ull) return 1;
+    return __atomic_load_n(&p->refs, __ATOMIC_ACQUIRE) != 0 || __atomic_load_n(&p->last, __ATOMIC_ACQUIRE) > done;
+}
 static void dead_release(dead_copy e, int *again) {
     if (e.p->nrefs) copy_refs_drop(e.p), *again = 1;
     InterlockedAdd64(&copy_bytes, -(LONG64)e.p->bytes);
@@ -1841,19 +1978,20 @@ static void dead_release(dead_copy e, int *again) {
 }
 static void free_dead_heap(const uint64_t done) {   /* (copy_lock held) */
     if (done < dead_first) return;
+    copy_nreading = -1;
     for (int again = 1; again;) {
         again = 0, dead_first = UINT64_MAX;
         for (size_t i = 0; i < ndheld;) {
-            if (!__atomic_load_n(&dheld[i].p->refs, __ATOMIC_ACQUIRE)) dead_release(dheld[i], &again), dheld[i] = dheld[--ndheld];
+            if (!copy_in_use(dheld[i].p, done)) dead_release(dheld[i], &again), dheld[i] = dheld[--ndheld];
             else i++;
         }
         while (ndheap && dheap[0].after <= done) {
             const dead_copy e = dheap_pop();
-            if (!__atomic_load_n(&e.p->refs, __ATOMIC_ACQUIRE)) {
+            if (!copy_in_use(e.p, done)) {
                 dead_release(e, &again);
                 continue;
             }
-            if (ndheld == capheld) {   /* (passed, but a reference holds it: it waits in the short list) */
+            if (ndheld == capheld) {   /* (passed, but in use: it waits in the short list) */
                 capheld = capheld ? capheld * 2 : 256;
                 dheld = (dead_copy *)hos_xrealloc(dheld, capheld * sizeof *dheld, "native NVN: recording copies let go");
             }
@@ -1871,10 +2009,11 @@ static void free_dead_copies(uint64_t done) {
     }
     if (done < dead_first) return;
     uint64_t first;
+    copy_nreading = -1;
     for (int again = 1; again;) {
         again = 0, first = UINT64_MAX, dead_first = UINT64_MAX;
         for (size_t i = 0; i < ndead;) {
-            if (dead[i].after <= done && !__atomic_load_n(&dead[i].p->refs, __ATOMIC_ACQUIRE)) {
+            if (dead[i].after <= done && !copy_in_use(dead[i].p, done)) {
                 if (dead[i].p->nrefs) copy_refs_drop(dead[i].p), again = 1;
                 InterlockedAdd64(&copy_bytes, -(LONG64)dead[i].p->bytes);
                 pool_put(dead[i].p, (unsigned)dead[i].p->cls);
@@ -1925,7 +2064,7 @@ static void release_copies(uint64_t lo, uint64_t hi) {
                 continue;
             }
             copy_prefix *p = (copy_prefix *)n->copy - 1;
-            p->magic = 0;   /* (no submit names it any more) */
+            __atomic_store_n(&p->magic, 0, __ATOMIC_SEQ_CST);   /* (no submit names it any more; copy_read_begin's order) */
             live_handle_remove((uint64_t)(uintptr_t)n->copy);
             dead_copy_add(p, after);
             *pn = n->next;
@@ -1995,7 +2134,7 @@ static size_t sweep_overwritten_copies(void) {   /* (copy_lock held) */
                 continue;
             }
             copy_prefix *pre = (copy_prefix *)n->copy - 1;
-            pre->magic = 0;
+            __atomic_store_n(&pre->magic, 0, __ATOMIC_SEQ_CST);   /* (copy_read_begin's order) */
             live_handle_remove((uint64_t)(uintptr_t)n->copy);
             dead_copy_add(pre, after);
             *pn = n->next;
@@ -2134,6 +2273,7 @@ static uint8_t *flatten(const cmd_rec *r) {
     pre->inl = n > 16 ? n - 16 - r->extra + r->ref_inl : 0;   /* (what a call of it adds to the accounting) */
     pre->xlen = (uint64_t)((int64_t)n + r->xadd);
     pre->refs = 0;
+    pre->last = 0;
     pre->nrefs = r->nrefs;
     pre->hbody = call_ref_check() && n >= 16 ? hash_body(p, n) : 0;
     if (r->nrefs) memcpy(out + pre->bytes, r->refs, 8ull * r->nrefs);
@@ -2254,7 +2394,7 @@ static void check_handle(uint64_t h) {
         live = live_handle_has(h);
         ReleaseSRWLockShared(&copy_lock);
     }
-    if (!live || ((const copy_prefix *)(uintptr_t)h - 1)->magic != COPY_MAGIC)
+    if (!live || __atomic_load_n(&((const copy_prefix *)(uintptr_t)h - 1)->magic, __ATOMIC_SEQ_CST) != COPY_MAGIC)
         die("command handle %#llx is not a live recording", (unsigned long long)h);
 }
 /* a called recording is copied into the caller at the call (it is complete now; the game may retire it before the
@@ -2278,10 +2418,14 @@ static int call_ref_on(void) {
     return on;
 }
 static void inline_recording(nvn_cmd *o, uint64_t h) {
+    copy_read_begin(h);   /* (until its last read below: a release meanwhile keeps the copy) */
     check_handle(h);
     const copy_prefix *pre = (const copy_prefix *)(uintptr_t)h - 1;
     const size_t total = (size_t)pre->bytes - sizeof *pre;   /* BEGIN, the records, END: the records in one copy */
-    if (total <= 16) return;
+    if (total <= 16) {
+        copy_read_end();
+        return;
+    }
     const size_t n = total - 16;
     cmd_rec *r = cmd_host(o);
     if (call_ref_on()) {
@@ -2303,6 +2447,7 @@ static void inline_recording(nvn_cmd *o, uint64_t h) {
         o->cmd_used += pre->inl;
         o->hw_used += pre->inl;
         o->last_rec = 0;
+        copy_read_end();
         return;
     }
     if (lists_marked()) call_mark(o, h, n);
@@ -2315,6 +2460,7 @@ static void inline_recording(nvn_cmd *o, uint64_t h) {
     o->cmd_used += n - pre->extra;
     o->hw_used += n - pre->extra;
     o->last_rec = 0;
+    copy_read_end();
 }
 NV(nvnCommandBufferCallCommands) {
     const uint64_t *h = (const uint64_t *)PN(2, 8ull * (uint32_t)I(1));
@@ -2685,14 +2831,30 @@ NV(nvnCommandBufferBindVertexStreamState) {
     memcpy(r->st, PN(2, 8 * (size_t)n), 8 * (size_t)n);
     hw_fix(o, 4 * (16 + (uint64_t)n));
 }
+/* (longshot) a Bind*s call's guest array, n elements of elem bytes at x[i], its count checked already: all of it in the
+   guest window, and guest address 0 only with no element (PN gives NULL for 0, which the watch or the record's copy
+   would read). P checks an array's first byte only: one running off the window's end was read past it */
+static const void *bind_span(Ctx *c, int i, int n, size_t elem) {
+    if (n && !c->x[i]) die("bind of %d array elements at guest address 0", n);
+    return PN(i, elem * (uint64_t)n);
+}
+/* (longshot) BindVertexBuffer(s)' first and count, before anything is read or recorded: first 0 to 16, the count 0 to
+   16 - first, each compared alone (first + n, a sum of two of the game's ints, can overflow) */
+static void vbufs_check(int first, int n) {
+    if (first < 0 || first > 16 || n < 0 || n > 16 - first) die("BindVertexBuffers %d+%d", first, n);
+}
 static void bind_vbufs(nvn_cmd *o, int first, int n, const NVNbufferRange *rg) {
-    if (n < 0 || first < 0 || first + n > 16) die("BindVertexBuffers %d+%d", first, n);
+    vbufs_check(first, n);
     nvn_p_bind_vbuf *r = RECN(o, NOP_BIND_VBUF, nvn_p_bind_vbuf, r, n);
     r->first = first, r->n = n;
-    memcpy(r->r, rg, sizeof *rg * (size_t)n);
+    if (n) memcpy(r->r, rg, sizeof *rg * (size_t)n);   /* (no range: rg may be NULL) */
     hw_fix(o, 24 * (uint64_t)n);
 }
-NV(nvnCommandBufferBindVertexBuffers) { bind_vbufs(CB(P(0)), I(1), I(2), (const NVNbufferRange *)P(3)); }
+NV(nvnCommandBufferBindVertexBuffers) {   /* (first and the count, then the whole array, before a read) */
+    const int first = I(1), n = I(2);
+    vbufs_check(first, n);
+    bind_vbufs(CB(P(0)), first, n, (const NVNbufferRange *)bind_span(c, 3, n, sizeof(NVNbufferRange)));
+}
 NV(nvnCommandBufferBindVertexBuffer) { NVNbufferRange r = {U64(2), U64(3)}; bind_vbufs(CB(P(0)), I(1), 1, &r); }
 /* (HeyListen) HL_UBO_INLINE=1 (direct-emission.md section 10): a uniform bind of the slots HL_UBO_CHECK found final at their
    bind in every scene (main PC, kokiri / castle / hyrule: every bind of them equal to what the replay read as submitted, 0
@@ -2803,20 +2965,30 @@ static void watch_tex(Ctx *c, const uint64_t *h, int n) {
         return;
     }
 }
+/* (longshot) a Bind*s call's handle array (x3 handles at x4): the count checked first (0 to 32, what bind_handles
+   records), then the array (bind_span), before the watch or the record reads a handle. A count of 0 at guest address 0
+   (PN's NULL) gives none, an empty array that is not NULL: bind_handles' copy of 0 handles is never given NULL */
+static const uint64_t *bind_array(Ctx *c) {
+    static const uint64_t none[1];
+    const int n = I(3);
+    if (n < 0 || n > 32) die("bind of %d handles", n);
+    const uint64_t *h = (const uint64_t *)bind_span(c, 4, n, 8);
+    return h ? h : none;
+}
 NV(nvnCommandBufferBindTexture) { const uint64_t h = U64(3); watch_tex(c, &h, 1); bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), 1, &h, 0, 0); }
-NV(nvnCommandBufferBindTextures) { watch_tex(c, (const uint64_t *)P(4), I(3)); bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), (const uint64_t *)P(4), 0, 0); }
+NV(nvnCommandBufferBindTextures) { const uint64_t *h = bind_array(c); watch_tex(c, h, I(3)); bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), h, 0, 0); }
 NV(nvnCommandBufferBindImage) { const uint64_t h = U64(3); bind_handles(CB(P(0)), NOP_BIND_IMG, I(1), I(2), 1, &h, 0, 24); }
-NV(nvnCommandBufferBindImages) { bind_handles(CB(P(0)), NOP_BIND_IMG, I(1), I(2), I(3), (const uint64_t *)P(4), 0, 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferBindImages) { bind_handles(CB(P(0)), NOP_BIND_IMG, I(1), I(2), I(3), bind_array(c), 0, 16 + 8 * (uint64_t)I(3)); }
 NV(nvnCommandBufferBindSeparateTexture) { const uint64_t h = U64(3); bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), 1, &h, 0, 24); }
-NV(nvnCommandBufferBindSeparateTextures) { bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), (const uint64_t *)P(4), 0, 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferBindSeparateTextures) { bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), bind_array(c), 0, 16 + 8 * (uint64_t)I(3)); }
 NV(nvnCommandBufferBindSeparateSampler) { const uint64_t h = U64(3); bind_handles(CB(P(0)), NOP_BIND_SAMP, I(1), I(2), 1, &h, 0, 24); }
-NV(nvnCommandBufferBindSeparateSamplers) { bind_handles(CB(P(0)), NOP_BIND_SAMP, I(1), I(2), I(3), (const uint64_t *)P(4), 0, 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferBindSeparateSamplers) { bind_handles(CB(P(0)), NOP_BIND_SAMP, I(1), I(2), I(3), bind_array(c), 0, 16 + 8 * (uint64_t)I(3)); }
 /* NVN 55 *Deferred binds (what the inline fast paths call: always, see nvn_cmd.inline_cur): the console driver only
    records the game's handle array and reads it at submit; the game fills material tables after recording */
-NV(nvnCommandBufferBindTexturesDeferred) { watch_tex(c, (const uint64_t *)P(4), I(3)); bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), (const uint64_t *)P(4), U64(4), 0); }
-NV(nvnCommandBufferBindImagesDeferred) { bind_handles(CB(P(0)), NOP_BIND_IMG, I(1), I(2), I(3), (const uint64_t *)P(4), U64(4), 16 + 8 * (uint64_t)I(3)); }
-NV(nvnCommandBufferBindSeparateTexturesDeferred) { bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), (const uint64_t *)P(4), U64(4), 16 + 8 * (uint64_t)I(3)); }
-NV(nvnCommandBufferBindSeparateSamplersDeferred) { bind_handles(CB(P(0)), NOP_BIND_SAMP, I(1), I(2), I(3), (const uint64_t *)P(4), U64(4), 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferBindTexturesDeferred) { const uint64_t *h = bind_array(c); watch_tex(c, h, I(3)); bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), h, U64(4), 0); }
+NV(nvnCommandBufferBindImagesDeferred) { bind_handles(CB(P(0)), NOP_BIND_IMG, I(1), I(2), I(3), bind_array(c), U64(4), 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferBindSeparateTexturesDeferred) { bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), bind_array(c), U64(4), 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferBindSeparateSamplersDeferred) { bind_handles(CB(P(0)), NOP_BIND_SAMP, I(1), I(2), I(3), bind_array(c), U64(4), 16 + 8 * (uint64_t)I(3)); }
 static void stencil(Ctx *c, int which) {
     nvn_p_stencil *r = REC(CB(P(0)), NOP_STENCIL, nvn_p_stencil);
     r->face = I(1), r->which = which;
@@ -3171,6 +3343,7 @@ static uint64_t expand_for_submit(uint64_t h) {
     x->magic = COPY_MAGIC;
     x->bytes = sizeof(copy_prefix) + xl;
     x->xlen = xl;
+    x->refs = 1;   /* (held for this submission: copies_submitted) */
     if (call_ref_check()) {
         static volatile LONG checked, bad;
         const uint64_t hb = xl >= 16 ? hbytes(0, out + sizeof(copy_prefix) + 8, xl - 16) : 0;
@@ -3212,6 +3385,26 @@ static void resolve_deferred(uint8_t *p) {
         p += h.size;
     }
 }
+/* The handle a submission replays for h, held (its copy's refs) until copies_submitted: a release between the check and the
+   push read the pushes before this one, and the copy was let go once the replay had passed those */
+static uint64_t submit_handle(uint64_t h) {
+    copy_read_begin(h);
+    check_handle(h);
+    const uint64_t x = call_ref_on() ? expand_for_submit(h) : h;   /* (HOS_NVN_CALL_REF: an expansion is held as it is made) */
+    if (x == h) __atomic_add_fetch(&((copy_prefix *)(uintptr_t)h - 1)->refs, 1, __ATOMIC_ACQ_REL);
+    copy_read_end();
+    return x;
+}
+/* The submission of these copies is handed to the replay: each waits for the replay to pass it, and is let go of */
+static void copies_submitted(const uint64_t *h, int n) {
+    const uint64_t at = rx_nvn_pushed();
+    for (int i = 0; i < n; i++) {
+        copy_prefix *p = (copy_prefix *)(uintptr_t)h[i] - 1;
+        uint64_t o = __atomic_load_n(&p->last, __ATOMIC_RELAXED);
+        while (o < at && !__atomic_compare_exchange_n(&p->last, &o, at, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {}
+        __atomic_sub_fetch(&p->refs, 1, __ATOMIC_ACQ_REL);
+    }
+}
 NV(nvnQueueSubmitCommands) {
     { void hos_renderer_wait(void); static volatile LONG up; if (!up) { hos_renderer_wait(); up = 1; } }   /* (display.c) */
     nvn_queue *q = (nvn_queue *)P(0);
@@ -3229,8 +3422,7 @@ NV(nvnQueueSubmitCommands) {
                     (unsigned long long)q->submits, n, (unsigned long long)c->x[30]);
     }
     for (int i = 0; i < n; i++) {
-        check_handle(h[i]);
-        if (call_ref_on()) h[i] = expand_for_submit(h[i]);   /* (HOS_NVN_CALL_REF) */
+        h[i] = submit_handle(h[i]);
         const int64_t rv0 = recstat_on() ? rs_now() : 0;
         resolve_deferred((uint8_t *)(uintptr_t)h[i]);
         if (rv0) InterlockedAdd64(&rs_ns[RS_RES_NS], rs_now() - rv0);
@@ -3247,6 +3439,7 @@ NV(nvnQueueSubmitCommands) {
         if (mine && nheld) held_flush_why(HF_SUBMIT);
         HOS_JT(JT_MARK, 1, q->submits);   /* (TICK-054: the submit's capture and replay, on this thread; tools/bench/frameline.py) */
         rx_nvn_submit_q(h, n, (uint64_t)(uintptr_t)q);
+        copies_submitted(h, n);
         HOS_JT(JT_MARK, 2, q->submits);
         if (mine) LeaveCriticalSection(&flush_cs);
         if (away) hos_vcore_back();
