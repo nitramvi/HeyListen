@@ -147,6 +147,17 @@ def main():
         "short of RAM the filler still makes blocks, or keeps the spares"
     i_unlock, i_alloc = fl.index("lk.unlock();"), fl.index("vkAllocateMemory(device, &ai, nullptr, &m);")
     assert i_unlock < i_alloc < fl.index("lk.lock();", i_alloc), "the filler allocates with the lock held: the frame would wait for it"
+    # (the block made ahead is warmed before it is handed over, with the lock released: the driver's first use of it is the filler's)
+    i_warm = fl.index("warm(device, m, key);")
+    assert i_alloc < i_warm < fl.index("lk.lock();", i_alloc) and fl.index("spares.give(key, m, rule().keep, now_ns())") > i_warm, \
+        "a block made ahead is handed over before it is warmed, or warmed with the lock held"
+    wm = function(vma, "WarmCost warm(VkDevice device, VkDeviceMemory memory, const block_spare::Key& key) {")
+    assert "vkBindBufferMemory(device, buffer, memory, 0)" in wm and "vkCmdFillBuffer(cb, buffer, 0, 4096, 0);" in wm and \
+        "vkWaitForFences(device, 1, &fence, VK_TRUE" in wm and wm.rindex("vkDestroyBuffer(device, buffer, nullptr);") > wm.index("vkWaitForFences("), \
+        "the warming does not bind, write and wait before it lets the buffer go"
+    assert "std::lock_guard pl(dev.present_mu);" in wm and wm.index("std::lock_guard pl(dev.present_mu);") < wm.index("vkQueueSubmit2(dev.queue, 1, &si, fence)"), \
+        "a submit on the replay's queue without its lock"
+    assert 'getenv("RX_VK_BLOCK_SPARE_WARM")' in function(vma, "int warm_mode() {"), "RX_VK_BLOCK_SPARE_WARM is not read"
     # (no lost wake-up: the only wait is the one taken when, looked at under the lock, there is nothing to do)
     assert fl.count("cv.wait_for(") == 1 and fl.index("if (out.empty() && !want) {") < fl.index("cv.wait_for(") < fl.index("lk.unlock();"), \
         "the filler can sleep with a block to make (a request that came while it was in the driver)"
