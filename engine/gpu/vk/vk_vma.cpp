@@ -174,7 +174,11 @@ bool free_later_on() {
     }();
     return on;
 }
+namespace spare {
+void unpin(VkDevice device, VkDeviceMemory memory);   // (below: the filler's image on a block goes before the block)
+}
 void free_memory_timed(VkDevice device, VkDeviceMemory memory, const VkAllocationCallbacks* cb, bool queued) {
+    spare::unpin(device, memory);
     const auto t0 = std::chrono::steady_clock::now();
     vkFreeMemory(device, memory, cb);
     const int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
@@ -207,6 +211,24 @@ int fill_nkeys = 0;
 bool filler_started = false;
 std::atomic<int64_t> st_taken{0}, st_kept{0}, st_made{0}, st_made_ns{0}, st_made_max_ns{0}, st_idle{0}, st_missed{0}, st_drained{0};
 std::atomic<int64_t> st_again{0}, st_again_cold{0};   // (spares used again by the filler, and the ones of them whose pages were gone)
+// (RX_VK_BLOCK_SPARE_WARM=4) the filler's image left on a block, by the block: its own lock, taken last and around no driver call
+std::mutex pin_mu;
+std::unordered_map<VkDeviceMemory, VkImage> pins;
+bool pinned(VkDeviceMemory memory) {
+    std::lock_guard lk(pin_mu);
+    return pins.count(memory) != 0;
+}
+void unpin(VkDevice device, VkDeviceMemory memory) {
+    VkImage image = VK_NULL_HANDLE;
+    {
+        std::lock_guard lk(pin_mu);
+        const auto it = pins.find(memory);
+        if (it == pins.end()) return;
+        image = it->second;
+        pins.erase(it);
+    }
+    vkDestroyImage(device, image, nullptr);   // (never used after the filler's clear, which it waited for)
+}
 constexpr int64_t kColdFaults = 16384;                // (page faults that say a 128 MB block's pages were brought in: 32.8k measured)
 const block_spare::Rule& rule() {
     static const block_spare::Rule r = [] {
@@ -274,19 +296,21 @@ int64_t faults_now() {
 #endif
     return 0;
 }
-// RX_VK_BLOCK_SPARE_WARM=<0|1|2|3>: what the filler does with a block it made ahead, so that the driver's first use of the block
-// is off the frame too. Measured on the Arc 140V: vkAllocateMemory itself takes 0.4-5 ms and no faults; the 32832 page faults and
-// the 80-110 ms came in the frame that first used the block, whether it was made in the frame or taken from the spares. With 4 KB
-// of a buffer on the block written by the GPU (2) the filler took 74-86 ms and the 32.8k faults, with the replay's queue taken
-// 0.0 ms, and the frame that then put its first image in the block paid 32.8k faults again, a second after the block was last
-// written that way and found whole (five of five looked at): the driver's work is for the block's first image, not its first use.
-// So 3 (default): a small image is bound at the block's start, cleared by the GPU in a submit of the filler's own on the replay's
-// queue under dev.present_mu, waited for with the lock released, and destroyed. 2: the buffer, as measured. 1: the buffer bound
-// and not written. 0: the block is only allocated. Each step's time and page faults are logged for the first blocks.
+// RX_VK_BLOCK_SPARE_WARM=<0|1|2|3|4>: what the filler does with a spare block, so that the driver's work for the block is off the
+// frame. Measured on the Arc 140V: vkAllocateMemory itself takes 0.4-5 ms and no faults; the 32832 page faults and the 80-110 ms
+// come when the GPU first uses something bound to the block (faults of the process's count that add no page to its working set:
+// the driver committing the GPU allocation), and the driver undoes it when the block's last resource goes: its heap usage falls
+// 128 MB with no vkFreeMemory near (15 of 16 times in 10 minutes of Kokiri Forest) and rises again, with the faults, at the next
+// image, 0.5 s or 22 s later, on a block made ahead and warmed and on one VMA gave back alike. So 4 (default): a small image is
+// bound at the block's start, cleared by the GPU in a submit of the filler's own on the replay's queue under dev.present_mu,
+// waited for with the lock released, and LEFT on the block until the block is freed (it is never used again; the images VMA puts
+// there alias it, which Vulkan allows), and a block VMA gives back with no such image gets one the same way. 3: the image,
+// destroyed after the clear. 2: 4 KB of a buffer written instead. 1: the buffer bound and not written. 0: the block is only
+// allocated. Each step's time and page faults are logged for the first blocks.
 int warm_mode() {
     static const int v = [] {
         const char* e = getenv("RX_VK_BLOCK_SPARE_WARM");
-        return e && *e ? std::clamp(atoi(e), 0, 3) : 3;
+        return e && *e ? std::clamp(atoi(e), 0, 4) : 4;
     }();
     return v;
 }
@@ -412,6 +436,11 @@ WarmCost warm(VkDevice device, VkDeviceMemory memory, const block_spare::Key& ke
             c.ok = sent;
         }
     }
+    if (image && c.ok && warm_mode() >= 4) {   // (left on the block: unpin() destroys it, before the block is freed)
+        std::lock_guard lk(pin_mu);
+        pins[memory] = image;
+        image = VK_NULL_HANDLE;
+    }
     drop();
     return c;
 }
@@ -441,10 +470,12 @@ void filler(VkDevice device) {
         // (a block to make goes first; else the spare unused the longest is used again: out of the table meanwhile, so that no image
         // is put in it with the filler's buffer on it)
         block_spare::Spares<VkDeviceMemory>::Entry stale{};
-        const bool again = !want && ram && rewarm_ns() > 0 && spares.take_stale(rewarm_ns(), now, &stale);
+        // (with the image left on the blocks, the spares to use are the ones with none: take_stale(now, now) takes those only)
+        const int64_t refresh = warm_mode() >= 4 ? now : rewarm_ns();
+        const bool again = !want && ram && refresh > 0 && spares.take_stale(refresh, now, &stale);
         if (out.empty() && !want && !again) {
             // (with spares to look at again, a quarter of a second; a request or a block given back wakes it before)
-            cv.wait_for(lk, rewarm_ns() > 0 && spares.total() ? std::chrono::milliseconds(250) : std::chrono::milliseconds(5000));
+            cv.wait_for(lk, rewarm_ns() > 0 && warm_mode() < 4 && spares.total() ? std::chrono::milliseconds(250) : std::chrono::milliseconds(5000));
             continue;
         }
         const bool make = want != nullptr;
@@ -473,7 +504,7 @@ void filler(VkDevice device) {
                 if (told < 64 || told % 16 == 0)
                     logf("vk: spare memory blocks: a block made ahead: allocated in %.1f ms (%lld page faults in the process meanwhile), "
                          "%s bound in %.1f ms (%lld), written by the GPU in %.1f ms (%lld), %.1f ms of them with the replay's queue taken%s", alloc_ns / 1e6,
-                         (long long)alloc_faults, warm_mode() >= 3 ? "an image" : "a buffer", w.bind_ms, (long long)w.bind_faults, w.write_ms,
+                         (long long)alloc_faults, warm_mode() >= 4 ? "an image left on it" : warm_mode() >= 3 ? "an image" : "a buffer", w.bind_ms, (long long)w.bind_faults, w.write_ms,
                          (long long)w.write_faults, w.locked_ms,
                          w.ok || !warm_mode() ? "" : ": not warmed");
                 told++;
@@ -486,11 +517,15 @@ void filler(VkDevice device) {
             const bool cold = faults >= kColdFaults;
             st_again++, st_again_cold += cold;
             static int told_cold = 0, told = 0;
-            if (cold ? told_cold++ < 200 : told++ < 8)
+            if (cold ? told_cold++ < 200 : warm_mode() < 4 && told++ < 8)
                 logf("vk: spare memory blocks: a spare used again off the frame, %s: %.1f ms, %lld page faults, %.1f ms with the replay's queue "
                      "taken%s%s", stale.warm_ns ? "unused for a while" : "not used here before", w.bind_ms + w.write_ms, (long long)faults,
                      w.locked_ms, cold ? ": its pages were gone" : "", w.ok ? "" : ": not used, the driver refused");
             if (stale.warm_ns && cold) logf("vk: spare memory blocks: that spare had gone %.1f s unused", (t_again - stale.warm_ns) / 1e9);
+            if (warm_mode() >= 4 && !cold && w.ok) {
+                static int told_pin = 0;
+                if (told_pin++ < 64) logf("vk: spare memory blocks: a block VMA gave back got the filler's image: %.1f ms, %lld page faults", w.bind_ms + w.write_ms, (long long)faults);
+            }
             stale.warm_ns = now_ns();   // (refused too: not tried again at once)
         }
         bool surplus = false;
@@ -550,9 +585,8 @@ VKAPI_ATTR VkResult VKAPI_CALL allocate(VkDevice device, const VkMemoryAllocateI
             st_taken++;
             static int told = 0;   // (read against frames.csv: whether a frame that cost a block's faults took a spare just used or not)
             if (told++ < 400) {
-                if (was.held) logf("vk: spare memory blocks: a spare handed over: a block that held images, given back %.1f s before", (now_ns() - was.since_ns) / 1e9);
-                else if (was.warm_ns) logf("vk: spare memory blocks: a spare handed over: a block made ahead, used by the GPU %.1f s before", (now_ns() - was.warm_ns) / 1e9);
-                else logf("vk: spare memory blocks: a spare handed over: a block made ahead %.1f s before, not used", (now_ns() - was.since_ns) / 1e9);
+                logf("vk: spare memory blocks: a spare handed over: %s, a spare for %.1f s, %s", was.held ? "a block that held images" : "a block made ahead",
+                     (now_ns() - was.since_ns) / 1e9, pinned(m) ? "with the filler's image on it" : was.warm_ns ? "used by the filler, nothing left on it" : "not used by the filler");
             }
             report_locked();
             cv.notify_one();   // (the filler makes the next one)
@@ -584,7 +618,7 @@ bool keep(VkDeviceMemory memory, const VkAllocationCallbacks* cb) {
     std::lock_guard lk(mu);
     const auto it = known.find(memory);
     if (it == known.end()) return false;
-    if (ram_to_spare() && spares.give(it->second, memory, rule().keep, now_ns(), 0, true)) {
+    if (ram_to_spare() && spares.give(it->second, memory, rule().keep, now_ns(), pinned(memory) ? now_ns() : 0, true)) {
         st_kept++;
         cv.notify_one();   // (the filler uses it again at once: RX_VK_BLOCK_SPARE_REWARM_S)
         return true;

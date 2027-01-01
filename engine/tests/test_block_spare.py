@@ -81,10 +81,14 @@ int main() {
         CHECK(w.take(a, &was) == 62 && was.warm_ns == 14 * S);  // (used last, though put in before the others)
         CHECK(w.take(a, &was) == 61 && was.since_ns == 10 * S && w.take(a) == 63 && w.total() == 0);
         CHECK(w.give(a, 64, 1, 0) && w.take_stale(0, 0, &e) && w.give(a, 65, 1, 0) && !w.put_back(e, 1));   // (no room any more)
-        // a block that held images goes before every block only made ahead, however lately that one was used
+        // a block the filler used goes first; of the ones it has not, a block that held images before one only made
         Spares<int> h;
-        CHECK(h.give(a, 71, rw.keep, 1 * S, 0, true) && h.give(a, 72, rw.keep, 2 * S, 9 * S) && h.give(a, 73, rw.keep, 3 * S, 0, true));
-        CHECK(h.take(a, &was) == 73 && was.held && h.take(a) == 71 && h.take(a, &was) == 72 && !was.held);
+        CHECK(h.give(a, 71, rw.keep, 1 * S, 0, true) && h.give(a, 72, rw.keep, 2 * S, 9 * S) && h.give(a, 73, rw.keep, 3 * S) &&
+              h.give(a, 74, rw.keep, 4 * S, 0, true) && h.give(a, 75, rw.keep, 5 * S));
+        CHECK(h.take(a, &was) == 72 && !was.held && h.take(a, &was) == 74 && was.held && h.take(a) == 71 && h.take(a) == 75 && h.take(a) == 73);
+        // with the filler's image left on the blocks, the spares it uses are the ones it has not: take_stale(now, now)
+        CHECK(h.give(a, 81, rw.keep, 1 * S, 7 * S, true) && h.give(a, 82, rw.keep, 2 * S, 0, true) && h.take_stale(9 * S, 9 * S, &e) && e.handle == 82);
+        CHECK(!h.take_stale(9 * S, 9 * S, &e) && h.total() == 1);
     }
     // with nothing made ahead (ready 0) every spare goes when idle, and the filler is asked for nothing
     const Rule r0 = rule("4", "0", "10", 0, false);
@@ -164,7 +168,15 @@ def main():
         "an image the driver refuses is not tried again with the spares given back"
     kp = function(vma, "bool keep(VkDeviceMemory memory, const VkAllocationCallbacks* cb) {")
     assert "if (it == known.end()) return false;" in kp and "known.erase(it);" in kp, "a block not made through here could be kept, or a freed one stays noted"
-    assert "spares.give(it->second, memory, rule().keep, now_ns(), 0, true)" in kp, "a block VMA gives back is not marked as one that held images"
+    assert "spares.give(it->second, memory, rule().keep, now_ns(), pinned(memory) ? now_ns() : 0, true)" in kp, \
+        "a block VMA gives back is not marked as one that held images, or as one with the filler's image on it"
+    # (the filler's image on a block is destroyed before the block is freed, whoever frees it; and it is kept only once cleared)
+    ft = function(vma, "void free_memory_timed(VkDevice device, VkDeviceMemory memory, const VkAllocationCallbacks* cb, bool queued) {")
+    assert ft.index("spare::unpin(device, memory);") < ft.index("vkFreeMemory("), "a block is freed with the filler's image on it"
+    wm = function(vma, "WarmCost warm(VkDevice device, VkDeviceMemory memory, const block_spare::Key& key) {")
+    assert "pins[memory] = image;" in wm and wm.index("pins[memory] = image;") > wm.index("vkWaitForFences("), "the filler's image is left on the block before its clear ended"
+    assert "std::clamp(atoi(e), 0, 4) : 4;" in function(vma, "int warm_mode() {"), "the image left on the block is not the default"
+    assert "const int64_t refresh = warm_mode() >= 4 ? now : rewarm_ns();" in function(vma, "void filler(VkDevice device) {"), "the blocks VMA gives back get no image of the filler's"
     assert "ram_to_spare() && spares.give(" in kp, "a block is kept with the PC short of RAM"
     fl = function(vma, "void filler(VkDevice device) {")
     assert "spares.idle(rule(), now)" in fl and "hold_until = now_ns() + 10000000000LL;" in fl, "the filler does not mind the idle spares or a refused allocation"
@@ -181,15 +193,14 @@ def main():
         "vkBindImageMemory(device, image, memory, 0)" in wm and "vkCmdClearColorImage(cb, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL" in wm and \
         "vkWaitForFences(device, 1, &fence, VK_TRUE" in wm and wm.rindex("drop();") > wm.index("vkWaitForFences("), \
         "the warming does not bind, write and wait before it lets the image or the buffer go"
-    assert "std::clamp(atoi(e), 0, 3) : 3;" in function(vma, "int warm_mode() {"), "the block's first image is not the default warming"
     assert "std::lock_guard pl(dev.present_mu);" in wm and wm.index("std::lock_guard pl(dev.present_mu);") < wm.index("vkQueueSubmit2(dev.queue, 1, &si, fence)"), \
         "a submit on the replay's queue without its lock"
     assert 'getenv("RX_VK_BLOCK_SPARE_WARM")' in function(vma, "int warm_mode() {"), "RX_VK_BLOCK_SPARE_WARM is not read"
     # (a spare is used again out of the table and with the lock released, and goes back after; a block VMA gives back wakes the filler)
-    i_stale, i_again = fl.index("spares.take_stale(rewarm_ns(), now, &stale)"), fl.index("warm(device, stale.handle, stale.key);")
+    i_stale, i_again = fl.index("spares.take_stale(refresh, now, &stale)"), fl.index("warm(device, stale.handle, stale.key);")
     assert i_stale < fl.index("lk.unlock();") < i_again < fl.index("lk.lock();", i_again) < fl.index("spares.put_back(stale, rule().keep)"), \
         "a spare is used again in the table or with the lock held"
-    assert "!want && ram && rewarm_ns() > 0 &&" in fl, "a spare is used again before a block that is wanted is made, or short of RAM"
+    assert "!want && ram && refresh > 0 &&" in fl, "a spare is used again before a block that is wanted is made, or short of RAM"
     assert "cv.notify_one();" in kp and 'getenv("RX_VK_BLOCK_SPARE_REWARM_S")' in function(vma, "int64_t rewarm_ns() {"), \
         "a block given back does not wake the filler, or RX_VK_BLOCK_SPARE_REWARM_S is not read"
     assert "spares.take(key, &was)" in al, "what the spare handed over was is not logged"

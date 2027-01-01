@@ -13,7 +13,10 @@
 // nothing took for `idle` seconds goes back to the driver, and all of them do when the PC is short of RAM or the driver refuses an
 // allocation. The driver's work for a block comes with the GPU's first use of it, not with the allocation (measured: the allocation
 // 0.4-5 ms, the first 4 KB written 74-86 ms and the 32.8k faults), so the filler uses each block before it hands it over, and uses a
-// spare again when its last use is `refresh` old (RX_VK_BLOCK_SPARE_WARM, RX_VK_BLOCK_SPARE_REWARM_S in vk_vma.cpp). (Longshot added the same idea for the Steam Deck the day before, #4559 RX_VK_VMA_BLOCK_RESERVE, in a tree this fork
+// spare again when its last use is `refresh` old (RX_VK_BLOCK_SPARE_WARM, RX_VK_BLOCK_SPARE_REWARM_S in vk_vma.cpp). And the driver
+// undoes that work when the block's last image goes (its heap usage 128 MB down with no vkFreeMemory, and up again with the 32.8k
+// faults at the block's next image): so the filler leaves a small image of its own on each block it warmed, for as long as the
+// block lives, and warms the blocks VMA gives back that have none. (Longshot added the same idea for the Steam Deck the day before, #4559 RX_VK_VMA_BLOCK_RESERVE, in a tree this fork
 // does not have yet: its rules for what may be kept, and its giving everything back under pressure, are followed here.)
 //
 // Plain state, no Vulkan: tests/test_block_spare.py compiles this header and drives it.
@@ -75,15 +78,17 @@ public:
         H handle;
         int64_t since_ns;   // (when it became a spare: what idle() goes by)
         int64_t warm_ns;    // (when the filler last had the GPU use the block; 0: it has not)
-        bool held;          // (a block VMA gave back: it has held images, so the driver's work for a block's first image is done)
+        bool held;          // (a block VMA gave back: it has held images)
     };
-    /// a spare of that key, or a null handle: a block that has held images before one only made ahead (measured: the first costs
-    /// the frame nothing, the second may), then the one the filler used last, of equals the last one put in. *info: the entry it was
+    /// a spare of that key, or a null handle: the one the filler had the GPU use last (with its image left on it, the driver's
+    /// work for the block is done), then one it has not used that has held images before one that has not, of equals the last
+    /// one put in. *info: the entry it was
     H take(const Key& key, Entry* info = nullptr) {
         size_t best = v_.size();
         for (size_t i = 0; i < v_.size(); i++) {
             if (!(v_[i].key == key)) continue;
-            if (best == v_.size() || (v_[i].held != v_[best].held ? v_[i].held : v_[i].warm_ns >= v_[best].warm_ns)) best = i;
+            const Entry &e = v_[i], &b = best == v_.size() ? e : v_[best];
+            if (best == v_.size() || (e.warm_ns != b.warm_ns ? e.warm_ns > b.warm_ns : e.held >= b.held)) best = i;
         }
         if (best == v_.size()) return H{};
         const H h = v_[best].handle;
