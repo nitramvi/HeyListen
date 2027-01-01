@@ -74,14 +74,17 @@ public:
         Key key;
         H handle;
         int64_t since_ns;   // (when it became a spare: what idle() goes by)
-        int64_t warm_ns;    // (when the GPU last used the block, as far as is known here; 0: not known, a block VMA gave back)
+        int64_t warm_ns;    // (when the filler last had the GPU use the block; 0: it has not)
+        bool held;          // (a block VMA gave back: it has held images, so the driver's work for a block's first image is done)
     };
-    /// a spare of that key, or a null handle: the one the GPU used last (the most likely still resident; a block VMA gave back and
-    /// the filler has not used yet comes after every one it has), of equals the last one put in. *info: the entry it was
+    /// a spare of that key, or a null handle: a block that has held images before one only made ahead (measured: the first costs
+    /// the frame nothing, the second may), then the one the filler used last, of equals the last one put in. *info: the entry it was
     H take(const Key& key, Entry* info = nullptr) {
         size_t best = v_.size();
-        for (size_t i = 0; i < v_.size(); i++)
-            if (v_[i].key == key && (best == v_.size() || v_[i].warm_ns >= v_[best].warm_ns)) best = i;
+        for (size_t i = 0; i < v_.size(); i++) {
+            if (!(v_[i].key == key)) continue;
+            if (best == v_.size() || (v_[i].held != v_[best].held ? v_[i].held : v_[i].warm_ns >= v_[best].warm_ns)) best = i;
+        }
         if (best == v_.size()) return H{};
         const H h = v_[best].handle;
         if (info) *info = v_[best];
@@ -89,9 +92,9 @@ public:
         return h;
     }
     /// keeps a block (given back by VMA, or made ahead) if there is room: false, the caller frees it
-    bool give(const Key& key, H handle, int keep, int64_t now_ns, int64_t warm_ns = 0) {
+    bool give(const Key& key, H handle, int keep, int64_t now_ns, int64_t warm_ns = 0, bool held = false) {
         if ((int)v_.size() >= keep) return false;
-        v_.push_back({key, handle, now_ns, warm_ns});
+        v_.push_back({key, handle, now_ns, warm_ns, held});
         return true;
     }
     /// the spare the GPU used the longest ago, if that is refresh_ns ago or more (or not known): taken out into *out, for the filler
