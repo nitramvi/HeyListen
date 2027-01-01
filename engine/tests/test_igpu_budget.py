@@ -51,6 +51,12 @@ int main() {
     CHECK(room_step(z, 0, 9000, 1) == 0 && room_step(z, 0, 9000, 5000) == 0);              // (a PC under 30 GB: no extra ever)
     Room u;
     CHECK(room_step(u, top, 1000, 0) == 0 && room_step(u, top, 4000, 0) == 0 && room_step(u, top, 4000, 601) == top);
+    // the big uploaded textures stay: under two minutes unused, 512 MB of them at most, the RAM not nearly gone
+    using igpu_budget::hold_big;
+    CHECK(hold_big(220 * MB, true, 600, 220 * MB, 1100) && hold_big(64 * MB, true, 3599, 512 * MB, 768));
+    CHECK(!hold_big(64 * MB - 1, true, 600, 220 * MB, 3000) && !hold_big(220 * MB, false, 600, 220 * MB, 3000));
+    CHECK(!hold_big(220 * MB, true, 3600, 220 * MB, 3000) && !hold_big(220 * MB, true, 600, 512 * MB + 1, 3000));
+    CHECK(!hold_big(220 * MB, true, 600, 220 * MB, 767) && !hold_big(220 * MB, true, 600, 220 * MB, UNKNOWN));
     if (!fails) std::printf("PASS the rule\n");
     return fails ? 4 : 0;
 }
@@ -76,6 +82,9 @@ def main():
     assert "own_now = igpu_budget::kBase + igpu_budget::room_step(room, std::min(own, top) - igpu_budget::kBase, ram_avail_mb(), frame_no);" in body, \
         "the extra is not given by the RAM available now, or RX_VK_VRAM_MB does not win"
     assert "own = cap;" not in tex and "own = igpu_budget" not in tex, "the base budget is overwritten: the extra could not come back"
+    h = tex.index("if (igpu_budget::hold_big(tex->bytes, true, frame_no - last, big_total, hold_avail)) continue;")
+    assert tex.index("if (sweep && !overwritten && !obsolete) continue;") < h < tex.index("evict.push_back({tex, !no_flush"), \
+        "the big textures' hold is not asked before they are chosen to go"
     print("PASS the wiring")
 
 

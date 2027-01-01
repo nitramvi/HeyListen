@@ -2,7 +2,7 @@
  "schema": 1,
  "generated_by": "engine/scripts/list_switches.py",
  "scope": "C, C++ and headers under engine/ (engine/tests and vendored trees other than a64-kit excluded) and the Python the builder, the lifter and the scripts run: getenv, std::getenv, _wgetenv, the code's own env helpers and table-driven reads, and os.environ.",
- "count": 1936,
+ "count": 1937,
  "switches": [
   {
    "name": "A64_",
@@ -26846,7 +26846,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8222
+     "line": 8241
     }
    ],
    "default": "off (unset)",
@@ -26888,7 +26888,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8163
+     "line": 8173
     }
    ],
    "default": "off (unset)",
@@ -26909,7 +26909,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8196
+     "line": 8215
     }
    ],
    "default": "off (unset)",
@@ -28850,6 +28850,27 @@
    "use": null
   },
   {
+   "name": "RX_VK_HOLD_BIG",
+   "area": "renderer",
+   "group": "Rendering and GPU",
+   "audience": "developer",
+   "files": [
+    {
+     "path": "gpu/vk/vk_texture.cpp",
+     "line": 8155
+    }
+   ],
+   "default": "on (unless set to 0, false, off or no)",
+   "values": "on or off (0, false, off, no and empty are off); the description names `0`",
+   "explanation": "RX_VK_HOLD_BIG=<0|1>: on an integrated GPU, a big texture uploaded from the game's memory stays two minutes unused though the textures are over their budget, 512 MB of them at most and not under 768 MB of RAM available (igpu_budget.h hold_big: made again, each is a hitch). 0: it goes after 60 presents unused like the small ones. Default 1.",
+   "comment": "RX_VK_HOLD_BIG=<0|1>: on an integrated GPU, a big texture uploaded from the game's memory stays two minutes unused though the textures are over their budget, 512 MB of them at most and not under 768 MB of RAM available (igpu_budget.h hold_big: made again, each is a hitch). 0: it goes after 60 presents unused like the small ones. Default 1.",
+   "documented_in": null,
+   "source": "comment at gpu/vk/vk_texture.cpp",
+   "documented": true,
+   "set_via": "In `hookshot_env.txt`, or in the environment.",
+   "use": null
+  },
+  {
    "name": "RX_VK_HOLD_MS",
    "area": "renderer",
    "group": "Rendering and GPU",
@@ -29452,7 +29473,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8171
+     "line": 8181
     }
    ],
    "default": "off (unset)",
@@ -41098,7 +41119,7 @@
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8398
+     "line": 8417
     },
     {
      "path": "gpu/vk/vk_xfer.cpp",

@@ -51,4 +51,21 @@ inline uint64_t room_step(Room& s, uint64_t top_extra, uint64_t avail_mb, uint64
     return s.extra;
 }
 
+// The big uploaded textures, kept when the others go. Over the budget everything unused for 60 presents (2 s) is retired at once,
+// whatever its size, so a minute in Link's house let go of Kokiri Forest's ground (6144 x 6144, 220 MB) and coming out made it
+// again in one frame: 56561 page faults, 114 ms, in a play with 1.1-2.2 GB of RAM available, where the extra above is not given.
+// A small texture made again costs its frame little; this one is a hitch each time. So the big ones stay until unused for
+// kHoldBigPresents, kHoldBigTotal of them at most (the least recently used go first), and not with the RAM nearly gone.
+constexpr uint64_t kBig = 64ull << 20;
+constexpr uint64_t kHoldBigTotal = 512ull << 20;
+constexpr uint64_t kHoldBigPresents = 3600;   // (two minutes at 30 fps)
+constexpr uint64_t kHoldBigFreeMB = 768;
+
+/// Whether a texture of `bytes`, unused for `unused` presents, its texels all in the game's memory (from_memory: uploaded, never
+/// drawn by the GPU), stays though over the budget. big_total: the bytes of such textures alive, this one counted
+inline bool hold_big(uint64_t bytes, bool from_memory, uint64_t unused, uint64_t big_total, uint64_t avail_mb) {
+    return from_memory && bytes >= kBig && unused < kHoldBigPresents && big_total <= kHoldBigTotal && avail_mb != UINT64_MAX &&
+           avail_mb >= kHoldBigFreeMB;
+}
+
 }   // namespace igpu_budget

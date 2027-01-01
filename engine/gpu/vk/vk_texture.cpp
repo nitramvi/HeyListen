@@ -8148,6 +8148,16 @@ void texture_frame(uint64_t completed) {
                  (unsigned long long)(st_fin_freed_bytes >> 20));
         }
     }
+    // RX_VK_HOLD_BIG=<0|1>: on an integrated GPU, a big texture uploaded from the game's memory stays two minutes unused though the
+    // textures are over their budget, 512 MB of them at most and not under 768 MB of RAM available (igpu_budget.h hold_big: made
+    // again, each is a hitch). 0: it goes after 60 presents unused like the small ones. Default 1
+    static const bool hold_big_on = dev.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU &&
+                                    (!getenv("RX_VK_HOLD_BIG") || atoi(getenv("RX_VK_HOLD_BIG")) != 0);
+    const uint64_t hold_avail = hold_big_on && !sweep ? ram_avail_mb() : 0;
+    uint64_t big_total = 0;
+    if (hold_big_on && !sweep)
+        for (auto& [last, tex] : order)
+            if (!tex->gpu_written && tex->uploaded && tex->bytes >= igpu_budget::kBig) big_total += tex->bytes;
     for (auto& [last, tex] : order) {
         if ((!usual_on && !overwritten_unused) || frame_no - last < need_first) break;
         if (!freed_fin.empty() && freed_fin.count(tex)) continue;
@@ -8187,6 +8197,15 @@ void texture_frame(uint64_t completed) {
         }
         if (!overwritten && tex->gpu_written && !tex->released && !evict_rendered && frame_no - last < keep_rendered) continue;
         if (sweep && !overwritten && !obsolete) continue;
+        if (hold_big_on && !overwritten && !obsolete && !tex->gpu_written && tex->uploaded && tex->bytes >= igpu_budget::kBig) {
+            if (igpu_budget::hold_big(tex->bytes, true, frame_no - last, big_total, hold_avail)) continue;   // (above)
+            big_total -= std::min<uint64_t>(big_total, tex->bytes);
+            static int told;
+            if (told++ < 100)
+                logf("vk: a big texture goes: #%u %#llx %ux%u, %llu MB, unused for %llu presents, %llu MB of RAM available", tex->id,
+                     (unsigned long long)tex->gpu, tex->width, tex->height, (unsigned long long)(tex->bytes >> 20),
+                     (unsigned long long)(frame_no - last), (unsigned long long)hold_avail);
+        }
         // (hookshot) nor a live texture the GPU drew whose texels cannot be written back into its memory (ASTC kept as BC3, sparse,
         // past the write-back's size, ...): its image is the only copy, and one made again over that storage is not uploaded (the
         // memory counts as the GPU's), so it showed whatever its new memory held: the rainbow/garbled textures that spread over play

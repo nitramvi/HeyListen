@@ -10,7 +10,7 @@ python -I engine/scripts/list_switches.py
 
 and commit both files. A test (`engine/tests/test_switches_documented.py`) fails when a switch read in the source is missing here or the data file is out of date.
 
-1936 switches: 56 players may be told to use, 446 diagnostic, 1434 developer-only; 1668 have a real explanation and 268 are marked `undocumented`.
+1937 switches: 56 players may be told to use, 446 diagnostic, 1435 developer-only; 1669 have a real explanation and 268 are marked `undocumented`.
 
 ## How to set a switch
 
@@ -64,7 +64,7 @@ The entries below say what each one does, its values and default, and when it is
 
 | Area | Switches | Player | Diagnostic | Developer |
 |---|---:|---:|---:|---:|
-| [Renderer](#renderer-upscaling-frame-generation-hdr-v-sync-and-presentation) | 574 | 23 | 14 | 537 |
+| [Renderer](#renderer-upscaling-frame-generation-hdr-v-sync-and-presentation) | 575 | 23 | 14 | 538 |
 | [Shaders and pipelines](#shaders-and-pipelines) | 139 | 6 | 0 | 133 |
 | [Memory and textures](#memory-and-textures) | 270 | 10 | 0 | 260 |
 | [Audio](#audio) | 15 | 5 | 10 | 0 |
@@ -77,7 +77,7 @@ The entries below say what each one does, its values and default, and when it is
 
 ## Renderer: upscaling, frame generation, HDR, V-Sync and presentation
 
-574 switches of the renderer: the upscaler, frame generation, HDR, V-Sync and what reaches the screen.
+575 switches of the renderer: the upscaler, frame generation, HDR, V-Sync and what reaches the screen.
 
 ### Upscaling (DLSS, FSR, TAAU)
 
@@ -3137,6 +3137,16 @@ RX_VK_HANDLE_TABLE_COUNT (on by default): the elements of a handle table behind 
 
 **Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_shader.cpp:946`.
 
+#### `RX_VK_HOLD_BIG` - developer
+
+RX_VK_HOLD_BIG=<0|1>: on an integrated GPU, a big texture uploaded from the game's memory stays two minutes unused though the textures are over their budget, 512 MB of them at most and not under 768 MB of RAM available (igpu_budget.h hold_big: made again, each is a hitch). 0: it goes after 60 presents unused like the small ones. Default 1.
+
+**Values:** on or off (0, false, off, no and empty are off); the description names `0`. **Default:** on (unless set to 0, false, off or no).
+
+**When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
+
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8155`.
+
 #### `RX_VK_HOLD_MS` - developer
 
 Once another queue's work has signalled the event it goes on from there, as on the console, where it would have waited on the GPU. A present, a released texture or program, a wait from another thread for the replay, or RX_VK_HOLD_MS (default 3) with one stopped, and the stopped ones go on as their waits allow, the oldest past its wait whenever all of them wait. The timeline is signalled as far as no older submission is unfinished.
@@ -3265,7 +3275,7 @@ Kept, up to RX_VK_KEEP_FINALIZED_MB (512 by default; 0: evicted as before), the 
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8171`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8181`.
 
 #### `RX_VK_KEEP_RETIRED` - player
 
@@ -8563,7 +8573,7 @@ The commit the texture cache leaves free before the system's limit (default 2560
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8222`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8241`.
 
 #### `RX_VK_EVICT_OVERWRITTEN_UNUSED` - developer
 
@@ -8583,7 +8593,7 @@ The commit the texture cache leaves free before the system's limit (default 2560
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8163`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8173`.
 
 #### `RX_VK_EVICT_UNFLUSHABLE` - developer
 
@@ -8593,7 +8603,7 @@ The commit the texture cache leaves free before the system's limit (default 2560
 
 **When a player would use it:** Not for players: an internal experiment or A/B switch, changed only by a developer.
 
-**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8196`.
+**Set it:** In `hookshot_env.txt`, or in the environment. **Read at:** `gpu/vk/vk_texture.cpp:8215`.
 
 #### `RX_VK_IMAGES_VRAM_ONLY` - developer
 
