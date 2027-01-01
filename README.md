@@ -72,6 +72,7 @@ The branch `arc` is HeyListen v0.4.4 plus these changes, in plain words:
 | Driver fault inside `vkGetPipelineCacheData` ended the game | Intel's Windows driver | Guarded; the cache save fails safely |
 | Only the game's own upscaler and FSR 3.1 usable | No XeSS; FSR 4 needed AMD's signed runtime | **Intel XeSS 2** (XMX) added as its own Upscaler choice, and **FSR 4** through a community Vulkan build |
 | Shader and pipeline stutter in areas never visited | HeyListen ships ~9,800 pipeline states | Converter for Longshot's community lists (`engine/nx2/longshot_states.py`): about 83,000 states, plus pipeline libraries (`RX_VK_GPL=1`) |
+| Hitches of 50-150 ms during play | The driver commits each new 128 MB image block at its first use, and a 2.5 GB texture budget kept retiring and remaking the same textures | Emptied blocks are kept and new ones prepared off the frame (`RX_VK_BLOCK_SPARE`); up to 3.5 GB of textures on a 32 GB PC while it has the RAM |
 
 Also included: Intel translation parity with Eden and Lichii, Longshot's Intel fixes (out-of-range fetches read as 0,
 boolean stop in the storage-buffer base search), native -1..1 depth through depth clip control, and an **L3+R3**
@@ -99,6 +100,17 @@ Kokiri Forest, 3 minutes per run, frame generation off:
 Measured on battery, MSI Center at maximum performance. Frame generation is better left **off** below ~30 real fps:
 it makes moving things shimmer. The pipeline list and pipeline libraries are **being tested now**; the table will be
 updated with the stutter results.
+
+Hitches after the first minute, ten minutes in Kokiri Forest, plugged in, game's own upscaler (one run each, 30 December 2026 and 1 January 2027; between them the
+game's `romfs` folder was also excluded from the antivirus, whose scans made hitches of their own):
+
+| | Before | Now |
+|---|---|---|
+| Frames of 50 ms or more | 721 | 10 |
+| Frames of 80 ms or more | 34 | 4, none in the second half |
+| Average | 28.0 fps | 29.8 fps |
+
+The pauses while a save loads and when changing area are still there.
 
 ## Install
 
