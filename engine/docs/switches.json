@@ -21584,7 +21584,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5557
+     "line": 5558
     }
    ],
    "default": "off (unset)",
@@ -21815,7 +21815,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1363
+     "line": 1364
     }
    ],
    "default": "off (unset)",
@@ -21836,7 +21836,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1359
+     "line": 1360
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -21857,7 +21857,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1684
+     "line": 1685
     }
    ],
    "default": "true",
@@ -21878,7 +21878,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1131
+     "line": 1132
     }
    ],
    "default": "unset",
@@ -21899,7 +21899,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1786
+     "line": 1787
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -21920,7 +21920,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3913
+     "line": 3914
     }
    ],
    "default": "unset",
@@ -21941,7 +21941,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3908
+     "line": 3909
     }
    ],
    "default": "0",
@@ -21962,7 +21962,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3925
+     "line": 3926
     }
    ],
    "default": "64",
@@ -21983,7 +21983,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 831
+     "line": 832
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -22004,7 +22004,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2245
+     "line": 2246
     }
    ],
    "default": "unset",
@@ -22025,7 +22025,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 866
+     "line": 867
     }
    ],
    "default": "unset",
@@ -22046,7 +22046,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3992
+     "line": 3993
     }
    ],
    "default": "off (unset)",
@@ -22067,7 +22067,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1095
+     "line": 1096
     }
    ],
    "default": "unset",
@@ -22088,7 +22088,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2387
+     "line": 2388
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -22176,7 +22176,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 441
+     "line": 442
     }
    ],
    "default": "off (unset)",
@@ -22260,7 +22260,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4508
+     "line": 4509
     }
    ],
    "default": "off (unset)",
@@ -22281,7 +22281,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4648
+     "line": 4649
     }
    ],
    "default": "off (unset)",
@@ -22302,7 +22302,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4337
+     "line": 4338
     }
    ],
    "default": "on (set at the start by host/hos_main.c; =0: off)",
@@ -22344,7 +22344,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4450
+     "line": 4451
     }
    ],
    "default": "3",
@@ -22365,7 +22365,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4390
+     "line": 4391
     }
    ],
    "default": "on (set at the start by host/hos_main.c; =0: off)",
@@ -22470,7 +22470,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1968
+     "line": 1969
     }
    ],
    "default": "0",
@@ -22491,7 +22491,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1741
+     "line": 1742
     }
    ],
    "default": "0 (unset)",
@@ -22512,7 +22512,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1725
+     "line": 1726
     }
    ],
    "default": "the engine's own value",
@@ -22596,7 +22596,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5080
+     "line": 5081
     }
    ],
    "default": "the engine's own value",
@@ -22638,11 +22638,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2033
+     "line": 2034
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2035
+     "line": 2036
     }
    ],
    "default": "unset",
@@ -22663,7 +22663,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2203
+     "line": 2204
     }
    ],
    "default": "60000",
@@ -22684,7 +22684,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2068
+     "line": 2069
     }
    ],
    "default": "0",
@@ -22705,7 +22705,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2131
+     "line": 2132
     }
    ],
    "default": "unset",
@@ -22726,7 +22726,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2133
+     "line": 2134
     }
    ],
    "default": "off (unset)",
@@ -22789,7 +22789,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1030
+     "line": 1031
     }
    ],
    "default": "0",
@@ -22810,11 +22810,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 976
+     "line": 977
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2526
+     "line": 2527
     }
    ],
    "default": "0 (unset)",
@@ -22835,7 +22835,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3865
+     "line": 3866
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -22856,11 +22856,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1042
+     "line": 1043
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 1167
+     "line": 1168
     }
    ],
    "default": "off (unset)",
@@ -22881,7 +22881,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4080
+     "line": 4081
     }
    ],
    "default": "unset",
@@ -22902,7 +22902,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 996
+     "line": 997
     }
    ],
    "default": "the engine's own value",
@@ -22923,7 +22923,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4065
+     "line": 4066
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -23078,7 +23078,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7108
+     "line": 7109
     }
    ],
    "default": "unset",
@@ -23099,11 +23099,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7123
+     "line": 7124
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7124
+     "line": 7125
     }
    ],
    "default": "512",
@@ -23124,11 +23124,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7125
+     "line": 7126
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7126
+     "line": 7127
     }
    ],
    "default": "256",
@@ -23149,11 +23149,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7121
+     "line": 7122
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7122
+     "line": 7123
     }
    ],
    "default": "1800",
@@ -23258,7 +23258,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7509
+     "line": 7518
     }
    ],
    "default": "off (unset)",
@@ -23279,7 +23279,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7680
+     "line": 7689
     }
    ],
    "default": "off (unset)",
@@ -24502,7 +24502,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 413
+     "line": 414
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -24523,7 +24523,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 391
+     "line": 392
     }
    ],
    "default": "off (unset)",
@@ -24611,7 +24611,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3727
+     "line": 3728
     }
    ],
    "default": "off (unset)",
@@ -24716,7 +24716,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4211
+     "line": 4212
     }
    ],
    "default": "off (unset)",
@@ -24758,7 +24758,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5194
+     "line": 5195
     }
    ],
    "default": "off (unset)",
@@ -24800,7 +24800,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7005
+     "line": 7006
     }
    ],
    "default": "1",
@@ -24821,7 +24821,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7009
+     "line": 7010
     }
    ],
    "default": "1",
@@ -24842,7 +24842,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7001
+     "line": 7002
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -24947,7 +24947,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3802
+     "line": 3803
     }
    ],
    "default": "unset",
@@ -25136,7 +25136,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7428
+     "line": 7429
     }
    ],
    "default": "0",
@@ -25199,7 +25199,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4707
+     "line": 4708
     }
    ],
    "default": "off (unset)",
@@ -26489,7 +26489,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2968
+     "line": 2969
     }
    ],
    "default": "0",
@@ -26825,7 +26825,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7959
+     "line": 7968
     }
    ],
    "default": "60",
@@ -26846,7 +26846,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8204
+     "line": 8213
     }
    ],
    "default": "off (unset)",
@@ -26867,7 +26867,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7928
+     "line": 7937
     }
    ],
    "default": "unset",
@@ -26888,7 +26888,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8145
+     "line": 8154
     }
    ],
    "default": "off (unset)",
@@ -26909,7 +26909,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8178
+     "line": 8187
     }
    ],
    "default": "off (unset)",
@@ -27403,7 +27403,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5850
+     "line": 5851
     }
    ],
    "default": "off (unset)",
@@ -27964,7 +27964,7 @@
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 622
+     "line": 623
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -27985,7 +27985,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8113
+     "line": 8122
     }
    ],
    "default": "unset",
@@ -28266,7 +28266,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4400
+     "line": 4401
     }
    ],
    "default": "unset",
@@ -28287,7 +28287,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4736
+     "line": 4737
     }
    ],
    "default": "unset",
@@ -28329,7 +28329,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5030
+     "line": 5031
     },
     {
      "path": "host/rx_backend.c",
@@ -28484,7 +28484,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2743
+     "line": 2744
     }
    ],
    "default": "off (unset)",
@@ -29410,7 +29410,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8004
+     "line": 8013
     }
    ],
    "default": "512",
@@ -29452,7 +29452,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8153
+     "line": 8162
     }
    ],
    "default": "off (unset)",
@@ -30038,7 +30038,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7837
+     "line": 7846
     }
    ],
    "default": "off (unset)",
@@ -30357,12 +30357,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4985
+     "line": 4986
     }
    ],
    "default": "-1",
    "values": "a whole number",
-   "explanation": "undocumented: gpu/vk/vk_texture.cpp:4985 (in `texture_get()`) reads it as a number: `static const int64_t log_from = getenv(\"RX_VK_LOG_MADE\") ? atoll(getenv(\"RX_VK_LOG_MADE\")) : -1;`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_texture.cpp:4986 (in `texture_get()`) reads it as a number: `static const int64_t log_from = getenv(\"RX_VK_LOG_MADE\") ? atoll(getenv(\"RX_VK_LOG_MADE\")) : -1;`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -30533,12 +30533,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5335
+     "line": 5336
     }
    ],
    "default": "unset",
    "values": "text",
-   "explanation": "undocumented: gpu/vk/vk_texture.cpp:5335 (in `texture_touch()`) reads it as a text value: `if (partial && getenv(\"RX_VK_LOG_PARTIAL\")) {`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_texture.cpp:5336 (in `texture_touch()`) reads it as a text value: `if (partial && getenv(\"RX_VK_LOG_PARTIAL\")) {`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -30701,7 +30701,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 221
+     "line": 222
     }
    ],
    "default": "off (unset)",
@@ -30722,7 +30722,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3628
+     "line": 3629
     }
    ],
    "default": "off (unset)",
@@ -30785,7 +30785,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5567
+     "line": 5568
     }
    ],
    "default": "off (unset)",
@@ -30827,7 +30827,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5927
+     "line": 5928
     }
    ],
    "default": "off (unset)",
@@ -30848,7 +30848,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3343
+     "line": 3344
     }
    ],
    "default": "-1",
@@ -30961,7 +30961,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7374
+     "line": 7375
     }
    ],
    "default": "192",
@@ -31091,7 +31091,7 @@
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7587
+     "line": 7596
     }
    ],
    "default": "unset",
@@ -32470,7 +32470,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 6354
+     "line": 6355
     }
    ],
    "default": "off (unset)",
@@ -32491,7 +32491,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 6094
+     "line": 6095
     }
    ],
    "default": "off (unset)",
@@ -32596,11 +32596,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7471
+     "line": 7472
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7910
+     "line": 7919
     }
    ],
    "default": "off (unset)",
@@ -32952,7 +32952,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5245
+     "line": 5246
     }
    ],
    "default": "off (unset)",
@@ -33295,7 +33295,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5743
+     "line": 5744
     }
    ],
    "default": "off (unset)",
@@ -34409,7 +34409,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4750
+     "line": 4751
     }
    ],
    "default": "unset",
@@ -34539,7 +34539,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4692
+     "line": 4693
     }
    ],
    "default": "off (unset)",
@@ -35034,7 +35034,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 516
+     "line": 517
     }
    ],
    "default": "the engine's own value",
@@ -35097,11 +35097,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 323
+     "line": 324
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 327
+     "line": 328
     }
    ],
    "default": "off (unset)",
@@ -35122,12 +35122,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 520
+     "line": 521
     }
    ],
    "default": "the engine's own value",
    "values": "a whole number",
-   "explanation": "undocumented: gpu/vk/vk_texture.cpp:520 (in `pool_trim()`) reads it as a number: `getenv(\"RX_VK_POOL_SMALL_IDLE\") ? (uint64_t)std::max(1, atoi(getenv(\"RX_VK_POOL_SMALL_IDLE\"))) : target_pool::kSmallI...`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_texture.cpp:521 (in `pool_trim()`) reads it as a number: `getenv(\"RX_VK_POOL_SMALL_IDLE\") ? (uint64_t)std::max(1, atoi(getenv(\"RX_VK_POOL_SMALL_IDLE\"))) : target_pool::kSmallI...`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -35143,7 +35143,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 518
+     "line": 519
     }
    ],
    "default": "the engine's own value",
@@ -35185,7 +35185,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 310
+     "line": 311
     }
    ],
    "default": "unset",
@@ -36619,7 +36619,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4637
+     "line": 4638
     }
    ],
    "default": "0",
@@ -36845,7 +36845,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 233
+     "line": 234
     }
    ],
    "default": "off (unset)",
@@ -37118,11 +37118,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5222
+     "line": 5223
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 6421
+     "line": 6422
     }
    ],
    "default": "unset",
@@ -37185,7 +37185,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5271
+     "line": 5272
     }
    ],
    "default": "off (unset)",
@@ -37482,7 +37482,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3777
+     "line": 3778
     }
    ],
    "default": "0 (unset)",
@@ -38060,7 +38060,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 577
+     "line": 578
     }
    ],
    "default": "6",
@@ -38081,7 +38081,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7448
+     "line": 7449
     }
    ],
    "default": "256",
@@ -38123,7 +38123,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 6697
+     "line": 6698
     }
    ],
    "default": "unset",
@@ -38270,7 +38270,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7345
+     "line": 7346
     }
    ],
    "default": "2",
@@ -38291,7 +38291,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 779
+     "line": 780
     }
    ],
    "default": "unset",
@@ -38312,7 +38312,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7337
+     "line": 7338
     }
    ],
    "default": "30",
@@ -38333,7 +38333,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7323
+     "line": 7324
     }
    ],
    "default": "0 (unset)",
@@ -38354,7 +38354,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7022
+     "line": 7023
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -39323,7 +39323,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7015
+     "line": 7016
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -39344,7 +39344,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 452
+     "line": 453
     }
    ],
    "default": "0 (unset)",
@@ -39449,7 +39449,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4619
+     "line": 4620
     }
    ],
    "default": "0",
@@ -39575,7 +39575,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5402
+     "line": 5403
     }
    ],
    "default": "off (unset)",
@@ -39617,7 +39617,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4891
+     "line": 4892
     }
    ],
    "default": "unset",
@@ -39667,7 +39667,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 261
+     "line": 262
     }
    ],
    "default": "the engine's own value",
@@ -39709,11 +39709,11 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3832
+     "line": 3833
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3866
+     "line": 3867
     }
    ],
    "default": "2048",
@@ -39734,7 +39734,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3833
+     "line": 3834
     }
    ],
    "default": "1536",
@@ -39776,7 +39776,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3855
+     "line": 3856
     }
    ],
    "default": "64",
@@ -39976,7 +39976,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 6398
+     "line": 6399
     }
    ],
    "default": "unset",
@@ -39997,7 +39997,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 6397
+     "line": 6398
     }
    ],
    "default": "off (unset)",
@@ -40282,7 +40282,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3947
+     "line": 3948
     }
    ],
    "default": "unset",
@@ -40303,7 +40303,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3950
+     "line": 3951
     }
    ],
    "default": "off (unset)",
@@ -40324,12 +40324,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3494
+     "line": 3495
     }
    ],
    "default": "off (unset)",
    "values": "on or off (0, false, off, no and empty are off)",
-   "explanation": "undocumented: gpu/vk/vk_texture.cpp:3494 (in `upload_inner()`) reads it as an on/off switch: `static const bool check = getenv(\"RX_VK_UNSWIZZLE_CHECK\") != nullptr;`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_texture.cpp:3495 (in `upload_inner()`) reads it as an on/off switch: `static const bool check = getenv(\"RX_VK_UNSWIZZLE_CHECK\") != nullptr;`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -40345,7 +40345,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2802
+     "line": 2803
     }
    ],
    "default": "unset",
@@ -40366,7 +40366,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5269
+     "line": 5270
     }
    ],
    "default": "off (unset)",
@@ -40387,7 +40387,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5158
+     "line": 5159
     }
    ],
    "default": "the engine's own value",
@@ -40408,7 +40408,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5145
+     "line": 5146
     }
    ],
    "default": "the engine's own value",
@@ -40429,7 +40429,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5146
+     "line": 5147
     }
    ],
    "default": "off (unset)",
@@ -40450,7 +40450,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 5151
+     "line": 5152
     }
    ],
    "default": "30",
@@ -40609,7 +40609,7 @@
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2878
+     "line": 2879
     }
    ],
    "default": "unset",
@@ -40651,15 +40651,15 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7479
+     "line": 7480
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7491
+     "line": 7498
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7674
+     "line": 7683
     }
    ],
    "default": "70",
@@ -40680,7 +40680,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 7673
+     "line": 7682
     }
    ],
    "default": "80",
@@ -40998,12 +40998,12 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2950
+     "line": 2951
     }
    ],
    "default": "unset",
    "values": "text",
-   "explanation": "undocumented: gpu/vk/vk_texture.cpp:2950 (in `watch_tex()`) reads it as a text value: `if (const char* e = getenv(\"RX_VK_WATCH_DIM\")) sscanf(e, \"%ux%u\", &w, &h);`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_texture.cpp:2951 (in `watch_tex()`) reads it as a text value: `if (const char* e = getenv(\"RX_VK_WATCH_DIM\")) sscanf(e, \"%ux%u\", &w, &h);`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -41019,7 +41019,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 6503
+     "line": 6504
     }
    ],
    "default": "unset",
@@ -41094,11 +41094,11 @@
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2955
+     "line": 2956
     },
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 8380
+     "line": 8389
     },
     {
      "path": "gpu/vk/vk_xfer.cpp",
@@ -41148,7 +41148,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 2938
+     "line": 2939
     }
    ],
    "default": "unset",
@@ -41806,7 +41806,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 4350
+     "line": 4351
     },
     {
      "path": "host/hos_main.c",
@@ -41815,7 +41815,7 @@
    ],
    "default": "on (set at the start by host/hos_main.c; =0: off)",
    "values": "text",
-   "explanation": "undocumented: gpu/vk/vk_texture.cpp:4350 (in `work_seg_begin()`) reads it as a text value: `const char* e = getenv(\"RX_VK_WORK_LOCAL\");`. No comment in the source says what it changes.",
+   "explanation": "undocumented: gpu/vk/vk_texture.cpp:4351 (in `work_seg_begin()`) reads it as a text value: `const char* e = getenv(\"RX_VK_WORK_LOCAL\");`. No comment in the source says what it changes.",
    "comment": null,
    "documented_in": null,
    "source": "undocumented",
@@ -41831,7 +41831,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 742
+     "line": 743
     }
    ],
    "default": "on (unless set to 0, false, off or no)",
@@ -42062,7 +42062,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3192
+     "line": 3193
     }
    ],
    "default": "1",
@@ -42083,7 +42083,7 @@
    "files": [
     {
      "path": "gpu/vk/vk_texture.cpp",
-     "line": 3167
+     "line": 3168
     }
    ],
    "default": "off (unset)",

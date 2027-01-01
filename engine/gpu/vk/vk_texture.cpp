@@ -37,6 +37,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "igpu_budget.h"
 #include "vk_texture.h"
 #include "evict_reason.h"
 #include "vk_ledger.h"   // (RX_VK_LEDGER)
@@ -7487,10 +7488,18 @@ void texture_frame(uint64_t completed) {
     {   // (hookshot) an integrated GPU's "VRAM" is the system's RAM, which the game's own ~10 GB also needs: 70% of what the driver allows
         // was 5.3 GB of textures on a 16 GB laptop with a Radeon 780M, and the PC ran out of memory in Hyrule Field within minutes
         // (Discord, 2026-11-09). At most 2.5 GB there unless RX_VK_VRAM_MB says otherwise
+        // (HeyListen arc) and 3.5 GB on a PC with 30 GB of RAM or more: igpu_budget.h has what the smaller cap cost there
         static bool told;
-        if (!getenv("RX_VK_VRAM_MB") && dev.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && own > (2560ull << 20)) {
-            own = 2560ull << 20;
-            if (!told) told = true, logf("vk: an integrated GPU shares the system's RAM: textures at most 2560 MB (RX_VK_VRAM_MB=<MB>: other)");
+        static const uint64_t cap = [] {
+            MEMORYSTATUSEX ms{};
+            ms.dwLength = sizeof ms;
+            return igpu_budget::cap(GlobalMemoryStatusEx(&ms) ? (uint64_t)ms.ullTotalPhys : 0);
+        }();
+        if (!getenv("RX_VK_VRAM_MB") && dev.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && own > cap) {
+            own = cap;
+            if (!told)
+                told = true, logf("vk: an integrated GPU shares the system's RAM: textures at most %llu MB (RX_VK_VRAM_MB=<MB>: other)",
+                                  (unsigned long long)(cap >> 20));
         }
     }
     const bool preset_budget = opts.vram_mb > 0 && preset_caps_memory();   // (a smaller preset on a bigger card: the card's own)
