@@ -7488,22 +7488,31 @@ void texture_frame(uint64_t completed) {
     {   // (hookshot) an integrated GPU's "VRAM" is the system's RAM, which the game's own ~10 GB also needs: 70% of what the driver allows
         // was 5.3 GB of textures on a 16 GB laptop with a Radeon 780M, and the PC ran out of memory in Hyrule Field within minutes
         // (Discord, 2026-11-09). At most 2.5 GB there unless RX_VK_VRAM_MB says otherwise
-        // (HeyListen arc) and 3.5 GB on a PC with 30 GB of RAM or more: igpu_budget.h has what the smaller cap cost there
-        static bool told;
-        static const uint64_t cap = [] {
+        // (HeyListen arc) and up to 3.5 GB on a PC with 30 GB of RAM or more, while it has the RAM available: igpu_budget.h has the
+        // rule and what the smaller cap cost there
+    }
+    uint64_t own_now = own;
+    if (!getenv("RX_VK_VRAM_MB") && dev.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && own > igpu_budget::kBase) {
+        static const uint64_t top = [] {
             MEMORYSTATUSEX ms{};
             ms.dwLength = sizeof ms;
             return igpu_budget::cap(GlobalMemoryStatusEx(&ms) ? (uint64_t)ms.ullTotalPhys : 0);
         }();
-        if (!getenv("RX_VK_VRAM_MB") && dev.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && own > cap) {
-            own = cap;
-            if (!told)
-                told = true, logf("vk: an integrated GPU shares the system's RAM: textures at most %llu MB (RX_VK_VRAM_MB=<MB>: other)",
-                                  (unsigned long long)(cap >> 20));
+        static igpu_budget::Room room;
+        static uint64_t said = ~0ull;
+        static int said_n;
+        own_now = igpu_budget::kBase + igpu_budget::room_step(room, std::min(own, top) - igpu_budget::kBase, ram_avail_mb(), frame_no);
+        if (own_now != said && said_n++ < 200) {
+            if (said == ~0ull)
+                logf("vk: an integrated GPU shares the system's RAM: textures at most %llu MB, %llu MB while the PC has the RAM "
+                     "(RX_VK_VRAM_MB=<MB>: other)", (unsigned long long)(igpu_budget::kBase >> 20), (unsigned long long)(top >> 20));
+            logf("vk: the textures' budget is %llu MB (%llu MB of RAM available)", (unsigned long long)(own_now >> 20),
+                 (unsigned long long)ram_avail_mb());
+            said = own_now;
         }
     }
     const bool preset_budget = opts.vram_mb > 0 && preset_caps_memory();   // (a smaller preset on a bigger card: the card's own)
-    uint64_t budget = preset_budget ? ((uint64_t)opts.vram_mb << 20) : own;
+    uint64_t budget = preset_budget ? ((uint64_t)opts.vram_mb << 20) : own_now;
     if (preset_budget && known) {
         // Safety clamp: do not exceed 75% of driver-allowed memory on constrained VRAM (prevents VK_ERROR_DEVICE_LOST)
         budget = std::min(budget, (allowed / 4) * 3);
