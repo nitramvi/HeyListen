@@ -745,6 +745,7 @@ void ram_guard_draw_left_out();
 bool ram_guard_counts(int64_t* pools, int64_t* draws, int64_t* blocks);
 uint64_t ram_guard_reserve_mb();
 uint64_t ram_avail_mb();
+void block_spare_present();   // (vk_vma.cpp: RX_VK_BLOCK_SPARE_LOAD)
 bool ram_guard_low(uint64_t need_mb, uint64_t reserve_mb);
 bool ram_guard_pool_ok();
 void ram_guard_install();

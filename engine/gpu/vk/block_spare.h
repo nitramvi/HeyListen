@@ -38,12 +38,38 @@ struct Rule {
     int keep = 0;          // (spare blocks held at most; 0: off, every block freed and allocated as before)
     int ready = 0;         // (blocks the filler keeps made ahead, at most keep)
     int64_t idle_ns = 0;   // (a spare above `ready` untouched this long is given back)
+    int load = 0;          // (blocks made ahead while the game loads, `ready` to keep)
 };
+
+// While the game loads the picture stands still, and a block made then costs nobody a frame. The blocks the first minute of an area
+// asks for were made one by one as it was played (a play of 2027-01-01 22:15: three of its four worst frames, 99-118 ms, each a new
+// block), so until kLoadAfter past a present that took kLoadGap the filler makes `load` of them, and in play `ready` as before
+constexpr int64_t kLoadGap = 250000000LL, kLoadAfter = 2000000000LL;
+constexpr uint64_t kLoadFreeMB = 4096;   // (RAM the PC must have available for the ones above `ready`)
+
+/// Whether the game is loading at `now`: last, the last present (0: none yet); until, what a long present set (load_until)
+inline bool loading(int64_t now_ns, int64_t last_ns, int64_t until_ns) {
+    return last_ns && (now_ns - last_ns >= kLoadGap || now_ns < until_ns);
+}
+
+/// A present at `now`, the one before at `last`: until when that counts as a load
+inline int64_t load_until(int64_t now_ns, int64_t last_ns, int64_t until_ns) {
+    return last_ns && now_ns - last_ns >= kLoadGap ? now_ns + kLoadAfter : until_ns;
+}
+
+/// The rule the filler makes blocks by now
+inline Rule rule_now(const Rule& r, bool is_loading, uint64_t avail_mb) {
+    Rule v = r;
+    if (is_loading && avail_mb >= kLoadFreeMB && r.load > v.ready) v.ready = r.load;
+    return v;
+}
 
 /// RX_VK_BLOCK_SPARE=<n>: spare blocks kept at most (0 off). Unset: 8 on Intel's integrated GPUs (where it was measured), 0 elsewhere.
 /// RX_VK_BLOCK_SPARE_READY=<n>: blocks made ahead (unset 2: after a map appears three or four blocks are asked for within half a
 /// second; never above keep). RX_VK_BLOCK_SPARE_IDLE_S=<s>: unset 600.
-inline Rule rule(const char* keep_env, const char* ready_env, const char* idle_env, uint32_t vendor_id, bool integrated) {
+/// RX_VK_BLOCK_SPARE_LOAD=<n>: blocks made ahead while the game loads (unset 6; `ready` to keep; nothing made ahead with ready 0).
+inline Rule rule(const char* keep_env, const char* ready_env, const char* idle_env, uint32_t vendor_id, bool integrated,
+                 const char* load_env = nullptr) {
     Rule r;
     if (keep_env && *keep_env) r.keep = atoi(keep_env);
     else r.keep = vendor_id == 0x8086 && integrated ? 8 : 0;
@@ -52,6 +78,9 @@ inline Rule rule(const char* keep_env, const char* ready_env, const char* idle_e
     r.ready = ready_env && *ready_env ? atoi(ready_env) : 2;
     if (r.ready < 0) r.ready = 0;
     if (r.ready > r.keep) r.ready = r.keep;
+    r.load = !r.ready ? 0 : load_env && *load_env ? atoi(load_env) : 6;
+    if (r.load < r.ready) r.load = r.ready;
+    if (r.load > r.keep) r.load = r.keep;
     const double idle_s = idle_env && *idle_env ? atof(idle_env) : 600.0;
     r.idle_ns = (int64_t)((idle_s > 0 ? idle_s : 0) * 1e9);
     return r;

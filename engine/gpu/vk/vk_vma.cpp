@@ -218,11 +218,15 @@ const block_spare::Rule& rule() {
         // RX_VK_BLOCK_SPARE_IDLE_S=<s>: a kept 128 MB image block above the ones made ahead goes back to the driver once nothing took
         // it for this many seconds (default 600: a block given back is a block to commit again later, 50-110 ms of the driver's)
         const char* idle_env = getenv("RX_VK_BLOCK_SPARE_IDLE_S");
+        // RX_VK_BLOCK_SPARE_LOAD=<n>: the 128 MB image blocks made ahead while the game loads (a present of 250 ms and more, and the 2 s
+        // after it), with 4 GB of RAM available: made in play, each can hold a frame 100 ms (default 6, never above RX_VK_BLOCK_SPARE)
+        const char* load_env = getenv("RX_VK_BLOCK_SPARE_LOAD");
         const block_spare::Rule v = block_spare::rule(keep_env, ready_env, idle_env, dev.props.vendorID,
-                                                      dev.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU);
+                                                      dev.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, load_env);
         if (v.keep)
-            logf("vk: spare memory blocks: up to %d kept when emptied, %d made ahead off the frame, given back after %.0f s unused "
-                 "(RX_VK_BLOCK_SPARE=0: every block allocated and freed as it is asked for, as before)", v.keep, v.ready, v.idle_ns / 1e9);
+            logf("vk: spare memory blocks: up to %d kept when emptied, %d made ahead off the frame (%d while the game loads), given back after "
+                 "%.0f s unused (RX_VK_BLOCK_SPARE=0: every block allocated and freed as it is asked for, as before)", v.keep, v.ready, v.load,
+                 v.idle_ns / 1e9);
         else
             logf("vk: no spare memory blocks (RX_VK_BLOCK_SPARE=<n> keeps n emptied blocks and makes some ahead; on by default on Intel's integrated GPUs)");
         return v;
@@ -230,6 +234,7 @@ const block_spare::Rule& rule() {
     return r;
 }
 int64_t now_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+std::atomic<int64_t> last_present{0}, load_end{0};   // (block_spare.h loading: the last present, and until when a long one counts as a load)
 bool ram_to_spare() {
 #ifdef _WIN32
     MEMORYSTATUSEX ms{};
@@ -379,7 +384,8 @@ void filler(VkDevice device) {
             const std::vector<VkDeviceMemory> all = drain_locked();
             out.insert(out.end(), all.begin(), all.end());
         }
-        const block_spare::Key* want = ram && now >= hold_until ? spares.next_wanted(fill_keys, fill_nkeys, rule()) : nullptr;
+        const block_spare::Rule by = block_spare::rule_now(rule(), block_spare::loading(now, last_present.load(), load_end.load()), ram_avail_mb());
+        const block_spare::Key* want = ram && now >= hold_until ? spares.next_wanted(fill_keys, fill_nkeys, by) : nullptr;
         if (out.empty() && !want) {
             cv.wait_for(lk, std::chrono::seconds(5));
             continue;
@@ -535,6 +541,15 @@ VKAPI_ATTR void VKAPI_CALL free_memory_later(VkDevice device, VkDeviceMemory mem
 }
 }  // namespace
 
+/// (texture_frame, each present) a long one: the game loads, and the filler makes the blocks the next minute asks for (RX_VK_BLOCK_SPARE_LOAD)
+void block_spare_present() {
+    if (!spare::rule().load) return;
+    const int64_t now = spare::now_ns(), last = spare::last_present.exchange(now), until = spare::load_end.load();
+    const int64_t v = block_spare::load_until(now, last, until);
+    if (v == until) return;
+    spare::load_end = v;
+    spare::cv.notify_one();
+}
 bool vma_up() { return vma != VK_NULL_HANDLE; }   // (vk_ram_guard.cpp: the allocator is made)
 bool vma_init(PFN_vkGetInstanceProcAddr gipa) {
     VmaVulkanFunctions f{};

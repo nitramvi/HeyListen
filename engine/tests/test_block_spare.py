@@ -96,6 +96,12 @@ int main() {
     // everything back at once (the PC short of RAM, the driver out of memory)
     std::vector<int> all = f.drain();
     CHECK(all.size() == 5 && f.total() == 0 && f.take(a) == 0 && f.drain().empty());
+    // while the game loads, more made ahead: `load` of them, with the RAM for it; in play `ready` as before
+    CHECK(d.load == 6 && rule("4", nullptr, nullptr, 0x8086, true).load == 4 && rule(nullptr, "0", nullptr, 0x8086, true).load == 0);
+    CHECK(rule(nullptr, nullptr, nullptr, 0x8086, true, "0").load == 2 && rule(nullptr, nullptr, nullptr, 0x8086, true, "99").load == 8);
+    CHECK(rule_now(d, true, 4096).ready == 6 && rule_now(d, true, 4095).ready == 2 && rule_now(d, false, 9000).ready == 2);
+    CHECK(!loading(9 * S, 0, 0) && !loading(9 * S, 9 * S - 33000000, 0) && loading(9 * S, 9 * S - kLoadGap, 0) && loading(9 * S, 9 * S - 1, 9 * S + 1));
+    CHECK(load_until(9 * S, 0, 0) == 0 && load_until(9 * S, 9 * S - 33000000, 5) == 5 && load_until(9 * S, 8 * S, 5) == 11 * S);
     if (!fails) std::printf("PASS the state\n");
     return fails;
 }
@@ -156,8 +162,12 @@ def main():
     assert "ram_to_spare() && spares.give(" in kp, "a block is kept with the PC short of RAM"
     fl = function(vma, "void filler(VkDevice device) {")
     assert "spares.idle(rule(), now)" in fl and "hold_until = now_ns() + 10000000000LL;" in fl, "the filler does not mind the idle spares or a refused allocation"
-    assert "if (!ram) {" in fl and "drain_locked()" in fl and "ram && now >= hold_until ? spares.next_wanted(fill_keys, fill_nkeys, rule()) : nullptr" in fl, \
+    assert "if (!ram) {" in fl and "drain_locked()" in fl and "ram && now >= hold_until ? spares.next_wanted(fill_keys, fill_nkeys, by) : nullptr" in fl, \
         "short of RAM the filler still makes blocks, or keeps the spares"
+    assert "block_spare::rule_now(rule(), block_spare::loading(now, last_present.load(), load_end.load()), ram_avail_mb())" in fl, \
+        "the filler does not make more while the game loads"
+    frame = (ROOT / "gpu/vk/vk_texture.cpp").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert "block_spare_present();" in function(frame, "void texture_frame(uint64_t completed) {"), "no present is told to the spares"
     i_unlock, i_alloc = fl.index("lk.unlock();"), fl.index("vkAllocateMemory(device, &ai, nullptr, &m);")
     assert i_unlock < i_alloc < fl.index("lk.lock();", i_alloc), "the filler allocates with the lock held: the frame would wait for it"
     # (the block made ahead is used by the GPU before it is handed over, with the lock released: the driver's work for it is the filler's)

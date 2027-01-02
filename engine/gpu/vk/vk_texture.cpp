@@ -7288,6 +7288,7 @@ bool finalized_obsolete(const Texture& t) {
 void texture_frame(uint64_t completed) {
     kinds_file_frame();   // (Longshot de091ae29 port, RX_VK_ASTC_BC1/BC5: the kinds file's age, one frame a check)
     ledger_frame();   // (RX_VK_LEDGER)
+    block_spare_present();
     upload_frame_report();
     if (bcc_cap() || bcd_on()) {   // (TICK-051: the BC cache's entries let go, and every 600 frames what it did)
         bcc_free_done(completed);
