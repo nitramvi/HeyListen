@@ -586,9 +586,67 @@ uint64_t image_key(const VkImageCreateInfo& ci) {
         h = (h ^ v) * 0x100000001B3ull + (h >> 29);
     return h | 1;   // (0: not kept)
 }
+// RX_VK_BIG_SPARE_MB=<MB>: on an integrated GPU, the images of 16 MB and more let go wait here up to two minutes for a texture of the same
+// create info, that many MB of them at most (igpu_budget.h big_spare_*; 0: none). Default 256. Each has
+// memory of its own, which the driver commits at the new image's first use by the GPU: 220 MB of them, Kokiri Forest's ground made
+// again coming out of Link's house, held a frame 60-110 ms. An image used before has its pages
+std::deque<Spare> big_spares;
+uint64_t big_spare_bytes = 0;
+uint64_t big_spare_max() {
+    static const uint64_t v = dev.props.deviceType != VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 0
+                              : getenv("RX_VK_BIG_SPARE_MB") ? (uint64_t)std::max(0, atoi(getenv("RX_VK_BIG_SPARE_MB"))) << 20
+                                                             : igpu_budget::kBigSpareTotal;
+    return v;
+}
+void big_spare_note(const char* what, const Spare& s) {
+    static int told;
+    if (told++ < 200)
+        logf("vk: big spare image %s: %llu MB, let go %llu presents ago; %zu kept (%llu MB)", what, (unsigned long long)(s.bytes >> 20),
+             (unsigned long long)(frame_no - s.frame), big_spares.size(), (unsigned long long)(big_spare_bytes >> 20));
+}
+void big_spare_drop() {   // (the oldest)
+    const Spare s = big_spares.front();
+    big_spares.pop_front();
+    big_spare_bytes -= std::min(big_spare_bytes, s.bytes);
+    big_spare_note("freed", s);
+    destroy_image(s.image, s.allocation);
+}
+bool big_spare_keep(const Spare& s) {
+    if (!igpu_budget::big_spare_keeps(s.bytes, big_spare_max(), ram_avail_mb())) return false;
+    while (!big_spares.empty() && big_spare_bytes + s.bytes > big_spare_max()) big_spare_drop();
+    big_spares.push_back(s);
+    big_spare_bytes += s.bytes;
+    big_spare_note("kept", s);
+    return true;
+}
+void big_spares_trim(bool all) {
+    while (!big_spares.empty() && (all || igpu_budget::big_spare_goes(frame_no - big_spares.front().frame, ram_avail_mb()))) big_spare_drop();
+}
+bool take_big_spare(uint64_t key, VkImage& image, VmaAllocation& allocation) {
+    for (size_t i = big_spares.size(); i-- > 0;)
+        if (big_spares[i].key == key) {
+            const Spare s = big_spares[i];
+            big_spares.erase(big_spares.begin() + (ptrdiff_t)i);
+            big_spare_bytes -= std::min(big_spare_bytes, s.bytes);
+            image = s.image, allocation = s.allocation;
+            big_spare_note("used again", s);
+            return true;
+        }
+    return false;
+}
+void spares_free(uint64_t older_than_frame) {   // (the ones let go before that present; ~0: all)
+    if (!big_spares.empty()) big_spares_trim(older_than_frame == ~0ull);
+    while (!spares.empty() && (older_than_frame == ~0ull || spares.front().frame < older_than_frame)) {
+        destroy_image(spares.front().image, spares.front().allocation);
+        spare_bytes -= std::min(spare_bytes, spares.front().bytes);
+        spares.pop_front();
+        spare_st.freed++;
+    }
+}
 bool take_spare(const VkImageCreateInfo& ci, VkImage& image, VmaAllocation& allocation) {
-    if (spares.empty() || (ci.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT)) return false;
+    if ((spares.empty() && big_spares.empty()) || (ci.flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT)) return false;
     const uint64_t key = image_key(ci);
+    if (!big_spares.empty() && take_big_spare(key, image, allocation)) return true;
     for (auto it = spares.rbegin(); it != spares.rend(); ++it)
         if (it->key == key) {
             image = it->image, allocation = it->allocation;
@@ -598,14 +656,6 @@ bool take_spare(const VkImageCreateInfo& ci, VkImage& image, VmaAllocation& allo
             return true;
         }
     return false;
-}
-void spares_free(uint64_t older_than_frame) {   // (the ones let go before that present; ~0: all)
-    while (!spares.empty() && (older_than_frame == ~0ull || spares.front().frame < older_than_frame)) {
-        destroy_image(spares.front().image, spares.front().allocation);
-        spare_bytes -= std::min(spare_bytes, spares.front().bytes);
-        spares.pop_front();
-        spare_st.freed++;
-    }
 }
 
 // ---- the recording's upload command buffer ----
@@ -7448,7 +7498,10 @@ void texture_frame(uint64_t completed) {
             reap([views = std::move(it->views)] { for (VkImageView v : views) vkDestroyImageView(dev.device, v, nullptr); });
         static const uint64_t spare_max = (uint64_t)(getenv("RX_VK_SPARE_MB") ? atoi(getenv("RX_VK_SPARE_MB")) : 256) << 20;
         const uint64_t sz = it->ci_key && it->allocation ? allocation_size(it->allocation) : 0;
-        if (sz && spare_frames() && it->memory.empty() && !it->buffer && spare_bytes + sz <= spare_max) {
+        if (sz >= igpu_budget::kBig && it->memory.empty() && !it->buffer &&
+            big_spare_keep(Spare{it->ci_key, frame_no, sz, it->image, it->allocation})) {
+            // (kept: RX_VK_BIG_SPARE_MB, above)
+        } else if (sz && spare_frames() && it->memory.empty() && !it->buffer && spare_bytes + sz <= spare_max) {
             spares.push_back(Spare{it->ci_key, frame_no, sz, it->image, it->allocation});
             spare_bytes += sz;
             spare_st.kept++;

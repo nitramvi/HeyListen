@@ -53,10 +53,16 @@ int main() {
     CHECK(room_step(u, top, 1000, 0) == 0 && room_step(u, top, 4000, 0) == 0 && room_step(u, top, 4000, 601) == top);
     // the big uploaded textures stay: under two minutes unused, 512 MB of them at most, the RAM not nearly gone
     using igpu_budget::hold_big;
-    CHECK(hold_big(220 * MB, true, 600, 220 * MB, 1100) && hold_big(64 * MB, true, 3599, 512 * MB, 768));
-    CHECK(!hold_big(64 * MB - 1, true, 600, 220 * MB, 3000) && !hold_big(220 * MB, false, 600, 220 * MB, 3000));
+    CHECK(hold_big(220 * MB, true, 600, 220 * MB, 1100) && hold_big(16 * MB, true, 3599, 512 * MB, 768));
+    CHECK(!hold_big(16 * MB - 1, true, 600, 220 * MB, 3000) && !hold_big(220 * MB, false, 600, 220 * MB, 3000));
     CHECK(!hold_big(220 * MB, true, 3600, 220 * MB, 3000) && !hold_big(220 * MB, true, 600, 512 * MB + 1, 3000));
     CHECK(!hold_big(220 * MB, true, 600, 220 * MB, 767) && !hold_big(220 * MB, true, 600, 220 * MB, UNKNOWN));
+    // (the images of the big textures let go)
+    using igpu_budget::big_spare_keeps; using igpu_budget::big_spare_goes;
+    CHECK(big_spare_keeps(220 * MB, 512 * MB, 768) && !big_spare_keeps(16 * MB - 1, 512 * MB, 3000));
+    CHECK(!big_spare_keeps(513 * MB, 512 * MB, 3000) && !big_spare_keeps(220 * MB, 0, 3000));
+    CHECK(!big_spare_keeps(220 * MB, 512 * MB, 767) && !big_spare_keeps(220 * MB, 512 * MB, UNKNOWN));
+    CHECK(!big_spare_goes(3599, 768) && big_spare_goes(3600, 3000) && big_spare_goes(1, 767) && big_spare_goes(1, UNKNOWN));
     if (!fails) std::printf("PASS the rule\n");
     return fails ? 4 : 0;
 }
@@ -85,6 +91,10 @@ def main():
     h = tex.index("if (igpu_budget::hold_big(tex->bytes, true, frame_no - last, big_total, hold_avail)) continue;")
     assert tex.index("if (sweep && !overwritten && !obsolete) continue;") < h < tex.index("evict.push_back({tex, !no_flush"), \
         "the big textures' hold is not asked before they are chosen to go"
+    assert tex.index("big_spare_keep(Spare{it->ci_key, frame_no, sz, it->image, it->allocation})") < tex.index("} else if (sz && spare_frames() && it->memory"), \
+        "the big images let go are not kept first"
+    assert "if (!big_spares.empty() && take_big_spare(key, image, allocation)) return true;" in tex, "no texture takes a big spare image"
+    assert "big_spares_trim(older_than_frame == ~0ull);" in tex, "the big spares are not freed near the VRAM's limit"
     print("PASS the wiring")
 
 

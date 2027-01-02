@@ -52,11 +52,12 @@ inline uint64_t room_step(Room& s, uint64_t top_extra, uint64_t avail_mb, uint64
 }
 
 // The big uploaded textures, kept when the others go. Over the budget everything unused for 60 presents (2 s) is retired at once,
-// whatever its size, so a minute in Link's house let go of Kokiri Forest's ground (6144 x 6144, 220 MB) and coming out made it
-// again in one frame: 56561 page faults, 114 ms, in a play with 1.1-2.2 GB of RAM available, where the extra above is not given.
-// A small texture made again costs its frame little; this one is a hitch each time. So the big ones stay until unused for
+// whatever its size, so a minute in Link's house let go of Kokiri Forest's ground (a 6144 x 6144 map and its like, 3072 x 3072 as made,
+// decoded to RGBA8: 48 MB each, 220 MB in all) and coming out made them again in one frame: 56561 page faults, 114 ms, in a play with
+// 1.1-2.2 GB of RAM available, where the extra above is not given. (At first from 64 MB: none of these is that big, so nothing was
+// held.) A small texture made again costs its frame little; these are a hitch each time. So the big ones stay until unused for
 // kHoldBigPresents, kHoldBigTotal of them at most (the least recently used go first), and not with the RAM nearly gone.
-constexpr uint64_t kBig = 64ull << 20;
+constexpr uint64_t kBig = 16ull << 20;
 constexpr uint64_t kHoldBigTotal = 512ull << 20;
 constexpr uint64_t kHoldBigPresents = 3600;   // (two minutes at 30 fps)
 constexpr uint64_t kHoldBigFreeMB = 768;
@@ -66,6 +67,21 @@ constexpr uint64_t kHoldBigFreeMB = 768;
 inline bool hold_big(uint64_t bytes, bool from_memory, uint64_t unused, uint64_t big_total, uint64_t avail_mb) {
     return from_memory && bytes >= kBig && unused < kHoldBigPresents && big_total <= kHoldBigTotal && avail_mb != UINT64_MAX &&
            avail_mb >= kHoldBigFreeMB;
+}
+
+// The images of the big textures the game itself is done with (it wrote something else over their memory), kept for the next texture
+// of the same create info (RX_VK_BIG_SPARE_MB, vk_texture.cpp): what the driver committed for one at its first use stays with it.
+// kBigSpareTotal of them at most, the oldest freed first, each kHoldBigPresents at most, none with the RAM nearly gone.
+constexpr uint64_t kBigSpareTotal = 256ull << 20;
+
+/// Whether an image of `bytes` let go is kept, `most` being the bound (0: none)
+inline bool big_spare_keeps(uint64_t bytes, uint64_t most, uint64_t avail_mb) {
+    return bytes >= kBig && bytes <= most && avail_mb != UINT64_MAX && avail_mb >= kHoldBigFreeMB;
+}
+
+/// Whether one kept for `waited` presents is freed now
+inline bool big_spare_goes(uint64_t waited, uint64_t avail_mb) {
+    return waited >= kHoldBigPresents || avail_mb == UINT64_MAX || avail_mb < kHoldBigFreeMB;
 }
 
 }   // namespace igpu_budget
